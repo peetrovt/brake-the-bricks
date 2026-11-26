@@ -39,7 +39,7 @@ constexpr float kFloatingTextSeconds = 1.2f;
 constexpr int kMaxStepsPerUpdate = 60;
 
 // In Effect order: how long each lasts, and the power-up whose icon shows it in the HUD.
-constexpr std::array<float, 3> kEffectSeconds = {8.0f, 12.0f, 10.0f};
+constexpr std::array<float, 3> kEffectSeconds = {12.0f, 12.0f, 10.0f};
 constexpr std::array<PowerUpKind, 3> kEffectIcons = {PowerUpKind::Fireball, PowerUpKind::Laser, PowerUpKind::Slow};
 
 // Extra points for a gold brick, on top of the usual 10.
@@ -99,10 +99,15 @@ const char* powerUpFile(int kind) {
     return names[kind];
 }
 
-// Points the ball up, steeper the closer to the paddle centre it was hit.
+// How far a paddle moving at full speed tilts the bounce in its direction, in radians.
+constexpr float kPaddleSpinAngle = 0.3f;
+
+// Points the ball up, steeper the closer to the paddle centre it was hit,
+// and pushed the way the paddle is moving.
 void aimFromPaddle(Ball& ball, float offset, const Player& player) {
     const float t = std::clamp(offset / (player.width() * 0.5f), -1.0f, 1.0f);
-    ball.setAngle(t * kMaxBounceAngle);
+    const float spin = std::clamp(player.velocity() / Player::kSpeed, -1.0f, 1.0f) * kPaddleSpinAngle;
+    ball.setAngle(std::clamp(t * kMaxBounceAngle + spin, -kMaxBounceAngle, kMaxBounceAngle));
 }
 
 void followPaddle(Ball& ball, const Player& player) {
