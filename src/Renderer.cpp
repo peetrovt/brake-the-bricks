@@ -7,7 +7,8 @@
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "stb/stb_truetype.h"
 
-#include <GL/gl.h>
+// GLFW pulls in the system GL/gl.h with whatever it needs first (on Windows that header wants windows.h).
+#include <GLFW/glfw3.h>
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -17,6 +18,14 @@
 #include <stdexcept>
 #include <unordered_map>
 #include <vector>
+
+// Windows' GL/gl.h stops at OpenGL 1.1; these are 1.2 and 1.4 names the driver supports anyway.
+#ifndef GL_CLAMP_TO_EDGE
+#define GL_CLAMP_TO_EDGE 0x812F
+#endif
+#ifndef GL_GENERATE_MIPMAP
+#define GL_GENERATE_MIPMAP 0x8191
+#endif
 
 namespace gfx {
 namespace {

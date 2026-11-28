@@ -10,6 +10,12 @@
 #include <stdexcept>
 #include <system_error>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
+
 namespace {
 
 struct WindowedPlacement {
@@ -21,22 +27,62 @@ struct WindowedPlacement {
 
 WindowedPlacement windowed;
 
-// The folder holding assets/ : next to the executable (copied there by the build), else the source tree.
-std::string findDataDir() {
+// The running executable, or an empty path if it cannot be found.
+std::filesystem::path executablePath() {
+#ifdef _WIN32
+    std::wstring buffer(MAX_PATH, L'\0');
+    for (;;) {
+        const DWORD length = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+        if (length == 0) {
+            return {};
+        }
+        if (length < buffer.size()) {
+            buffer.resize(length);
+            return buffer;
+        }
+        buffer.resize(buffer.size() * 2);  // Truncated: try again with more room.
+    }
+#else
     std::error_code error;
     std::filesystem::path exe = std::filesystem::read_symlink("/proc/self/exe", error);
-    if (!error) {
-        if (std::filesystem::is_directory(exe.parent_path() / "assets", error)) {
-            return exe.parent_path().string();
+    return error ? std::filesystem::path() : exe;
+#endif
+}
+
+// The path as the narrow string the rest of the game uses, or empty if it cannot be represented
+// (on Windows, a name with characters outside the system code page).
+std::string toNarrow(const std::filesystem::path& path) {
+    try {
+        return path.string();
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
+// The folder holding assets/ : next to the executable (copied there by the build), else the source tree.
+std::string findDataDir() {
+    const std::filesystem::path exe = executablePath();
+    std::error_code error;
+    if (!exe.empty() && std::filesystem::is_directory(exe.parent_path() / "assets", error)) {
+        if (std::string dir = toNarrow(exe.parent_path()); !dir.empty()) {
+            return dir;
         }
     }
     return BTB_SOURCE_DIR;
 }
 
-// $XDG_DATA_HOME/brake-the-bricks/save.txt, by default ~/.local/share/brake-the-bricks/save.txt.
-// Empty, which turns saving off, if neither variable is set.
+// Windows: %APPDATA%\brake-the-bricks\save.txt.
+// Elsewhere: $XDG_DATA_HOME/brake-the-bricks/save.txt, by default ~/.local/share/brake-the-bricks/save.txt.
+// Empty, which turns saving off, if the variables are not set.
 std::string findSavePath() {
     std::filesystem::path dir;
+#ifdef _WIN32
+    if (const wchar_t* appData = _wgetenv(L"APPDATA"); appData && *appData) {
+        dir = appData;
+    } else {
+        return {};
+    }
+#else
     if (const char* data = std::getenv("XDG_DATA_HOME"); data && *data) {
         dir = data;
     } else if (const char* home = std::getenv("HOME"); home && *home) {
@@ -44,7 +90,16 @@ std::string findSavePath() {
     } else {
         return {};
     }
-    return (dir / "brake-the-bricks" / "save.txt").string();
+#endif
+    return toNarrow(dir / "brake-the-bricks" / "save.txt");
+}
+
+// The release build has no console on Windows, so fatal errors are also shown in a message box.
+void reportFatalError(const std::string& message) {
+    std::cerr << message << '\n';
+#ifdef _WIN32
+    MessageBoxA(nullptr, message.c_str(), "Brake The Bricks", MB_OK | MB_ICONERROR);
+#endif
 }
 
 void toggleFullscreen(GLFWwindow* window) {
@@ -81,6 +136,7 @@ int main() {
         std::cerr << "GLFW error " << code << ": " << description << '\n';
     });
     if (!glfwInit()) {
+        reportFatalError("Could not start GLFW.");
         return 1;
     }
 
@@ -96,6 +152,7 @@ int main() {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
     GLFWwindow* window = glfwCreateWindow(width, height, "Brake The Bricks 2", nullptr, nullptr);
     if (!window) {
+        reportFatalError("Could not open an OpenGL 2.1 window. Check that the graphics driver is installed.");
         glfwTerminate();
         return 1;
     }
@@ -133,7 +190,7 @@ int main() {
         glfwSetKeyCallback(window, nullptr);
         game.save();
     } catch (const std::exception& error) {
-        std::cerr << error.what() << '\n';
+        reportFatalError(error.what());
         exitCode = 1;
     }
 

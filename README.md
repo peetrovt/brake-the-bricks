@@ -11,6 +11,31 @@ cmake --build build -j
 ./build/brake_the_bricks
 ```
 
+### Windows 10/11
+
+With [MSYS2](https://www.msys2.org), in the **UCRT64** shell:
+
+```sh
+pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-glfw   # once
+cmake -S . -B build -G Ninja
+cmake --build build
+./build/brake_the_bricks.exe
+```
+
+To run it from outside that shell, copy `glfw3.dll`, `libstdc++-6.dll`, `libgcc_s_seh-1.dll` and
+`libwinpthread-1.dll` from `C:\msys64\ucrt64\bin` next to the `.exe`.
+
+With Visual Studio 2022 ("Desktop development with C++") and [vcpkg](https://vcpkg.io):
+
+```sh
+vcpkg install glfw3:x64-windows   # once
+cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake
+cmake --build build --config Release
+build\Release\brake_the_bricks.exe
+```
+
+The game opens without a console window; if it cannot start, the error is shown in a message box.
+
 The field is 1920x1080. The window opens at 80% of the screen and keeps the aspect ratio when resized.
 
 ## Controls
@@ -36,7 +61,7 @@ in turn.
   power-up and gold is worth 50 extra points. Obsidian never breaks and is not needed to finish a level.
 - 10 points per broken brick, 5 per crack, 10 per caught power-up.
 - The best score is shown under the score and kept in `best.txt` next to the save file
-  (`~/.local/share/brake-the-bricks/` by default).
+  (`~/.local/share/brake-the-bricks/` by default, `%APPDATA%\brake-the-bricks\` on Windows).
 - Where the ball hits the paddle sets its angle: the ends send it off at up to 60 degrees.
 
 | Power-up | Effect |
