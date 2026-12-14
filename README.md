@@ -50,6 +50,8 @@ The field is 1920x1080. The window opens at 80% of the screen and keeps the aspe
 | F11 | Fullscreen |
 | Esc | Exit |
 
+The game also pauses when its window loses focus; press Enter to resume.
+
 Debug keys: Q clears the level, W/E shrinks/grows the paddle, R drops a random power-up, 1-8 drop each power-up
 in turn.
 

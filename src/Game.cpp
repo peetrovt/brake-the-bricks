@@ -464,6 +464,15 @@ void Game::launch() {
     }
 }
 
+void Game::pause() {
+    if (state_ != State::Playing) {
+        return;
+    }
+    showMessage(State::Paused, "PAUSE");
+    playSound(Sound::UiPause);
+    save();
+}
+
 void Game::onKeyPress(int key) {
     if (key == GLFW_KEY_H || key == GLFW_KEY_F1) {
         helpVisible_ = !helpVisible_;
@@ -494,9 +503,7 @@ void Game::onKeyPress(int key) {
                     playSound(Sound::UiPause);
                     break;
                 case State::Playing:
-                    showMessage(State::Paused, "PAUSE");
-                    playSound(Sound::UiPause);
-                    save();
+                    pause();
                     break;
                 case State::GameOver:
                     // Like the original, a new game continues from the level that was lost.

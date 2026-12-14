@@ -29,6 +29,8 @@ public:
 
     // `key` is a GLFW key code.
     void onKeyPress(int key);
+    // Pauses the game if it is being played (and saves it); does nothing otherwise.
+    void pause();
     // Advances the game by `seconds` of real time. `moveDirection` is -1, 0 or 1 from the arrow keys held.
     void update(double seconds, int moveDirection);
     void draw() const;

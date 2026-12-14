@@ -129,6 +129,13 @@ void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int /*mods
     static_cast<btb::Game*>(glfwGetWindowUserPointer(window))->onKeyPress(key);
 }
 
+// Switching to another window pauses the game; it waits for Enter when the player comes back.
+void onFocus(GLFWwindow* window, int focused) {
+    if (!focused) {
+        static_cast<btb::Game*>(glfwGetWindowUserPointer(window))->pause();
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -164,6 +171,7 @@ int main() {
         btb::Game game(findDataDir(), findSavePath());
         glfwSetWindowUserPointer(window, &game);
         glfwSetKeyCallback(window, onKey);
+        glfwSetWindowFocusCallback(window, onFocus);
 
         double last = glfwGetTime();
         while (!glfwWindowShouldClose(window)) {
@@ -188,6 +196,7 @@ int main() {
             glfwSwapBuffers(window);
         }
         glfwSetKeyCallback(window, nullptr);
+        glfwSetWindowFocusCallback(window, nullptr);
         game.save();
     } catch (const std::exception& error) {
         reportFatalError(error.what());
