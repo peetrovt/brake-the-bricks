@@ -473,7 +473,48 @@ void Game::pause() {
     save();
 }
 
+void Game::onQuitMenuKey(int key) {
+    switch (key) {
+        case GLFW_KEY_ESCAPE:
+            quitMenuVisible_ = false;
+            playSound(Sound::UiClick);
+            break;
+        case GLFW_KEY_UP:
+        case GLFW_KEY_DOWN:
+        case GLFW_KEY_LEFT:
+        case GLFW_KEY_RIGHT:
+        case GLFW_KEY_TAB:
+            quitMenuChoice_ = 1 - quitMenuChoice_;
+            playSound(Sound::UiHover);
+            break;
+        case GLFW_KEY_ENTER:
+        case GLFW_KEY_KP_ENTER:
+        case GLFW_KEY_SPACE:
+            playSound(Sound::UiClick);
+            if (quitMenuChoice_ == 1) {
+                quitRequested_ = true;
+            } else {
+                quitMenuVisible_ = false;
+            }
+            break;
+    }
+}
+
 void Game::onKeyPress(int key) {
+    if (quitMenuVisible_) {
+        onQuitMenuKey(key);
+        return;
+    }
+    if (key == GLFW_KEY_ESCAPE) {
+        if (helpVisible_) {
+            helpVisible_ = false;
+        } else {
+            quitMenuVisible_ = true;
+            quitMenuChoice_ = 0;  // Resume, so pressing Esc then Enter by habit does not quit
+        }
+        playSound(Sound::UiClick);
+        return;
+    }
     if (key == GLFW_KEY_H || key == GLFW_KEY_F1) {
         helpVisible_ = !helpVisible_;
         playSound(Sound::UiHover);
@@ -567,7 +608,7 @@ void Game::onKeyPress(int key) {
 }
 
 void Game::update(double seconds, int moveDirection) {
-    if (helpVisible_) {
+    if (helpVisible_ || quitMenuVisible_) {
         return;
     }
 
@@ -1111,6 +1152,35 @@ void Game::draw() const {
     if (helpVisible_) {
         drawHelp();
     }
+    if (quitMenuVisible_) {
+        drawQuitMenu();
+    }
+}
+
+void Game::drawQuitMenu() const {
+    const gfx::Rect panel{660.0f, 330.0f, 600.0f, 420.0f};
+    gfx::fillRect({0.0f, 0.0f, kFieldWidth, kFieldHeight}, {0.0f, 0.0f, 0.0f, 0.55f});
+    gfx::fillRect(panel, {0.13f, 0.09f, 0.05f, 0.96f});
+
+    auto centred = [&](const std::string& text, float y, float size, const gfx::Color& color) {
+        font_->draw(text, panel.x + (panel.w - font_->width(text, size)) * 0.5f, y, size, color);
+    };
+    centred("Quit the game?", panel.y + 40.0f, 60.0f, kMessageColor);
+    if (state_ != State::GameOver && state_ != State::Won) {
+        centred("Your game will be saved.", panel.y + 120.0f, 30.0f, {1.0f, 1.0f, 1.0f, 0.6f});
+    }
+
+    const char* options[] = {"Resume", "Quit"};
+    for (int i = 0; i < 2; ++i) {
+        const gfx::Rect button{panel.x + 100.0f, panel.y + 190.0f + i * 90.0f, panel.w - 200.0f, 70.0f};
+        const bool selected = i == quitMenuChoice_;
+        gfx::fillRect(button, selected ? gfx::Color{0.45f, 0.32f, 0.15f, 1.0f} : gfx::Color{1.0f, 1.0f, 1.0f, 0.08f});
+        const float size = 42.0f;
+        font_->draw(options[i], button.x + (button.w - font_->width(options[i], size)) * 0.5f,
+                    button.y + (button.h - size * 1.15f) * 0.5f, size, selected ? kMessageColor : kWhite);
+    }
+    centred("Up / Down - Choose    Enter - Confirm    Esc - Back", panel.y + 380.0f, 22.0f,
+            {1.0f, 1.0f, 1.0f, 0.6f});
 }
 
 void Game::drawMessage(const std::string& text) const {
@@ -1202,7 +1272,7 @@ void Game::drawHelp() const {
     };
     centred("Brake The Bricks 2.0", panel.y + 30.0f, 66.0f, kMessageColor);
     centred("Left / Right - Move    Enter - Start / Pause", panel.y + 115.0f, 33.0f, kWhite);
-    centred("Space - Launch / Fire lasers    M - Sound    F11 - Fullscreen    Esc - Exit", panel.y + 155.0f, 33.0f, kWhite);
+    centred("Space - Launch / Fire lasers    M - Sound    F11 - Fullscreen    Esc - Quit", panel.y + 155.0f, 33.0f, kWhite);
 
     const float icon = 64.0f;
     const float rowHeight = 120.0f;

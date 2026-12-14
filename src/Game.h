@@ -34,6 +34,8 @@ public:
     // Advances the game by `seconds` of real time. `moveDirection` is -1, 0 or 1 from the arrow keys held.
     void update(double seconds, int moveDirection);
     void draw() const;
+    // True once the player has chosen Quit in the menu that Esc opens.
+    bool quitRequested() const { return quitRequested_; }
 
 private:
     enum class State {
@@ -139,6 +141,8 @@ private:
     void drawBanner(const std::string& text) const;
     void drawHud() const;
     void drawHelp() const;
+    void drawQuitMenu() const;
+    void onQuitMenuKey(int key);
 
     audio::Mixer mixer_;
     std::array<int, kSoundCount> sounds_{};  // clip ids, -1 if the file could not be loaded
@@ -204,6 +208,9 @@ private:
     State state_ = State::Ready;
     std::string message_;
     bool helpVisible_ = false;
+    bool quitMenuVisible_ = false;  // freezes the game like the help does
+    int quitMenuChoice_ = 0;        // 0 resume, 1 quit
+    bool quitRequested_ = false;
     double pendingSeconds_ = 0.0;  // real time not yet turned into game steps
     int levelIndex_ = 0;
     int lives_ = kPlayerDefaultLives;

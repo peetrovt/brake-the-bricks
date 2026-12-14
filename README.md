@@ -48,7 +48,7 @@ The field is 1920x1080. The window opens at 80% of the screen and keeps the aspe
 | H or F1 | Help |
 | M | Sound on / off |
 | F11 | Fullscreen |
-| Esc | Exit |
+| Esc | Quit menu (asks before quitting) |
 
 The game also pauses when its window loses focus; press Enter to resume.
 

@@ -118,10 +118,6 @@ void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int /*mods
     if (action != GLFW_PRESS) {
         return;
     }
-    if (key == GLFW_KEY_ESCAPE) {
-        glfwSetWindowShouldClose(window, GLFW_TRUE);
-        return;
-    }
     if (key == GLFW_KEY_F11) {
         toggleFullscreen(window);
         return;
@@ -176,6 +172,9 @@ int main() {
         double last = glfwGetTime();
         while (!glfwWindowShouldClose(window)) {
             glfwPollEvents();
+            if (game.quitRequested()) {
+                break;
+            }
 
             double now = glfwGetTime();
             int direction = 0;
