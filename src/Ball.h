@@ -13,6 +13,8 @@ struct Ball {
     float dy = -1.0f;
     bool stuck = true;  // rides on the paddle until launched
     float stuckOffset = 0.0f;  // from the paddle centre
+    float previousX = 0.0f;  // where it was before the last game step, to draw it smoothly between steps
+    float previousY = 0.0f;
 
     // `angle` is in radians from straight up, positive to the right.
     void setAngle(float angle);

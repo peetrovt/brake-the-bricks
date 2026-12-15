@@ -138,6 +138,8 @@ private:
     void drawParticles(const std::vector<Particle>& particles) const;
     void drawBrick(const Brick& brick) const;
     void drawBall(const Ball& ball) const;
+    // Remembers where the paddle and balls are, so draw() can place them between this and the next step.
+    void rememberPositions();
     void drawMessage(const std::string& text) const;
     void drawBanner(const std::string& text) const;
     void drawHud() const;
@@ -179,6 +181,7 @@ private:
     std::unique_ptr<Animation> laserShot_;
 
     Player player_;
+    float previousPaddleX_ = 0.0f;  // before the last game step
     std::vector<Ball> balls_;
     std::vector<Brick> bricks_;
     std::vector<PowerUp> powerUps_;

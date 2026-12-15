@@ -368,6 +368,7 @@ bool Game::load() {
     bricks_ = std::move(bricks);
     powerUps_ = std::move(powerUps);
     lasers_ = std::move(lasers);
+    rememberPositions();
     floatingTexts_.clear();
     oneShots_.clear();
     trail_.clear();
@@ -444,6 +445,15 @@ void Game::resetPaddleAndBall() {
     player_.reset();
     balls_.assign(1, Ball{});
     followPaddle(balls_.front(), player_);
+    rememberPositions();
+}
+
+void Game::rememberPositions() {
+    previousPaddleX_ = player_.centerX();
+    for (Ball& ball : balls_) {
+        ball.previousX = ball.x;
+        ball.previousY = ball.y;
+    }
 }
 
 void Game::showMessage(State state, const std::string& message) {
@@ -636,6 +646,7 @@ void Game::update(double seconds, int moveDirection) {
 
 void Game::step(int moveDirection) {
     const float seconds = static_cast<float>(kStepSeconds);
+    rememberPositions();
     switch (state_) {
         case State::Ready:
         case State::LifeLost:
@@ -1091,12 +1102,15 @@ void Game::drawBrick(const Brick& brick) const {
 }
 
 void Game::drawBall(const Ball& ball) const {
-    ballGlowPulse_->draw(clock_, ball.x, ball.y, 0.0f, gfx::Blend::Additive);
+    const float t = static_cast<float>(pendingSeconds_ / kStepSeconds);
+    const float x = ball.previousX + (ball.x - ball.previousX) * t;
+    const float y = ball.previousY + (ball.y - ball.previousY) * t;
+    ballGlowPulse_->draw(clock_, x, y, 0.0f, gfx::Blend::Additive);
     if (active(Effect::Fireball)) {
         // The flame points up in the sprite; this turns it to trail behind the ball.
-        ballFire_->draw(clock_, ball.x, ball.y, std::atan2(ball.dy, ball.dx) - kPi * 0.5f);
+        ballFire_->draw(clock_, x, y, std::atan2(ball.dy, ball.dx) - kPi * 0.5f);
     } else {
-        gfx::drawImage(*ballImage_, {ball.x - Ball::kRadius, ball.y - Ball::kRadius, 2.0f * Ball::kRadius, 2.0f * Ball::kRadius});
+        gfx::drawImage(*ballImage_, {x - Ball::kRadius, y - Ball::kRadius, 2.0f * Ball::kRadius, 2.0f * Ball::kRadius});
     }
 }
 
@@ -1114,17 +1128,26 @@ void Game::draw() const {
         drawBrick(brick);
     }
 
+    // Frames fall between game steps, so moving things are drawn part way from the last step to this one.
+    // Otherwise a frame would show a whole step more or less than its neighbours, which looks like stutter.
+    const float t = static_cast<float>(pendingSeconds_ / kStepSeconds);
+    // How long ago lasers and power-ups, which move in straight lines, were where they are drawn.
+    const float behind = state_ == State::Playing ? (1.0f - t) * static_cast<float>(kStepSeconds) : 0.0f;
+
     for (const Laser& laser : lasers_) {
-        laserShot_->draw(clock_, laser.x, laser.y + kLaserHeight * 0.5f, 0.0f, gfx::Blend::Additive);
+        laserShot_->draw(clock_, laser.x, laser.y + kLaserSpeed * behind + kLaserHeight * 0.5f, 0.0f, gfx::Blend::Additive);
     }
     for (const PowerUp& powerUp : powerUps_) {
-        powerUpAnimations_[static_cast<int>(powerUp.kind)]->draw(clock_, powerUp.x, powerUp.y);
+        powerUpAnimations_[static_cast<int>(powerUp.kind)]->draw(clock_, powerUp.x,
+                                                                   powerUp.y - powerUp.speed * behind);
     }
 
     const int paddleSize = static_cast<int>(player_.size());
-    const Rect paddle = player_.rect();
+    Rect paddle = player_.rect();
+    const float paddleX = previousPaddleX_ + (player_.centerX() - previousPaddleX_) * t;
+    paddle.x = paddleX - paddle.w * 0.5f;
     if (paddleGlowSeconds_ >= 0.0f) {
-        paddleGlow_[paddleSize]->draw(paddleGlowSeconds_, player_.centerX(), paddle.y + paddle.h * 0.5f);
+        paddleGlow_[paddleSize]->draw(paddleGlowSeconds_, paddleX, paddle.y + paddle.h * 0.5f);
     } else {
         gfx::drawImage(*paddleImages_[paddleSize], {paddle.x, paddle.y, paddle.w, paddle.h});
     }
