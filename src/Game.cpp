@@ -78,7 +78,8 @@ constexpr std::array<const char*, 24> kSoundFiles = {
 constexpr float kMusicVolume = 0.35f;
 // How far left/right sounds at the walls are panned (1 would be fully to one side).
 constexpr float kPanWidth = 0.6f;
-// A combo: this many bricks broken, each within kComboSeconds of the last one.
+// A combo: bricks broken, each within kComboSeconds of the last one. Every kComboBricks of them raise the points
+// multiplier by one.
 constexpr int kComboBricks = 4;
 constexpr float kComboSeconds = 0.6f;
 
@@ -347,7 +348,7 @@ bool Game::load() {
     const auto restored = static_cast<State>(state);
     const bool resumable = restored == State::Ready || restored == State::Playing || restored == State::Paused ||
                            restored == State::LifeLost || restored == State::LevelComplete;
-    if (!in || !resumable || level < 0 || level >= static_cast<int>(levels().size()) || lives < 1 ||
+    if (!in || !resumable || level < 0 || level >= static_cast<int>(levels().size()) || lives < 1 || combo < 0 ||
         paddleSize < 0 || paddleSize > static_cast<int>(PaddleSize::Wide) ||
         (balls.empty() && restored != State::LevelComplete)) {
         return false;
@@ -438,6 +439,8 @@ void Game::resetPaddleAndBall() {
     lasers_.clear();
     floatingTexts_.clear();
     effectSeconds_.fill(0.0f);
+    comboCount_ = 0;
+    comboSeconds_ = 0.0f;
     player_.reset();
     balls_.assign(1, Ball{});
     followPaddle(balls_.front(), player_);
@@ -775,11 +778,23 @@ bool Game::hitBrick(size_t index, bool smash, float fromX, float fromY) {
     const float x = brick.centerX();
     const float y = brick.centerY();
     bricks_.erase(bricks_.begin() + static_cast<std::ptrdiff_t>(index));
-    score_ += 10;
+
+    comboCount_ = comboSeconds_ > 0.0f ? comboCount_ + 1 : 1;
+    comboSeconds_ = kComboSeconds;
+    const int multiplier = 1 + comboCount_ / kComboBricks;
+    if (comboCount_ % kComboBricks == 0) {
+        playSound(Sound::Combo, x);
+        // Only the latest multiplier is shown: fast combos would pile their labels on top of each other.
+        floatingTexts_.erase(std::remove_if(floatingTexts_.begin(), floatingTexts_.end(),
+                                            [](const FloatingText& text) { return text.combo; }),
+                             floatingTexts_.end());
+        floatingTexts_.push_back({"COMBO \xD7" + std::to_string(multiplier), x, y, 0.0f, true});
+    }
+
+    score_ += (type == BrickType::Gold ? 10 + kGoldBonus : 10) * multiplier;
     spawn(*shatterAnimations_[static_cast<int>(type)], x, y);
     playVariant(Sound::BrickBreak1, x);
     if (type == BrickType::Gold) {
-        score_ += kGoldBonus;
         spawn(*sparkleBurst_, x, y, 0.0f, gfx::Blend::Additive);
         playSound(Sound::GoldBrickHit, x);
     }
@@ -787,12 +802,6 @@ bool Game::hitBrick(size_t index, bool smash, float fromX, float fromY) {
     if (type == BrickType::Jade) {
         powerUps_.push_back(PowerUp::makeRandom(x, y));
         playSound(Sound::PowerUpSpawn, x);
-    }
-
-    comboCount_ = comboSeconds_ > 0.0f ? comboCount_ + 1 : 1;
-    comboSeconds_ = kComboSeconds;
-    if (comboCount_ % kComboBricks == 0) {
-        playSound(Sound::Combo, x);
     }
     return true;
 }
@@ -939,8 +948,9 @@ void Game::applyPowerUp(const PowerUp& powerUp) {
     score_ += 10;
     // Labels of power-ups caught close together stack upwards instead of overlapping.
     const auto recent = std::count_if(floatingTexts_.begin(), floatingTexts_.end(),
-                                      [](const FloatingText& text) { return text.age < 0.4f; });
-    floatingTexts_.push_back({powerUpName(powerUp.kind), powerUp.x, Player::kTop - 60.0f - 40.0f * recent, 0.0f});
+                                      [](const FloatingText& text) { return !text.combo && text.age < 0.4f; });
+    floatingTexts_.push_back({powerUpName(powerUp.kind), powerUp.x, Player::kTop - 60.0f - 40.0f * recent, 0.0f,
+                              false});
     switch (powerUp.kind) {
         case PowerUpKind::ExtraLife:
             playSound(Sound::ExtraLife, powerUp.x);

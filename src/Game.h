@@ -65,12 +65,13 @@ private:
         float y;  // top of the hitbox
     };
 
-    // A short label that rises and fades where a power-up was caught.
+    // A short label that rises and fades where a power-up was caught or a combo grew.
     struct FloatingText {
         std::string text;
         float x;
         float y;
         float age;  // seconds
+        bool combo;
     };
 
     // A non-looping animation playing somewhere on the field.

@@ -36,6 +36,8 @@ constexpr float kPi = 3.14159265358979f;
 constexpr int kCircleSegments = 32;
 
 constexpr int kFirstFontChar = 32;
+constexpr int kAsciiGlyphs = 95;
+constexpr int kTimesChar = 0xD7;  // the multiplication sign in Latin-1, written "\xD7" in strings
 constexpr float kFontBakeSize = 96.0f;  // a little above the largest message
 constexpr int kFontAtlasSize = 1024;
 constexpr int kFontPadding = 4;  // keeps neighbouring glyphs from bleeding together in the mipmaps
@@ -279,8 +281,9 @@ Font::Font(const std::string& path) {
     if (!stbtt_PackBegin(&context, atlas.data(), kFontAtlasSize, kFontAtlasSize, 0, kFontPadding, nullptr)) {
         throw std::runtime_error("Cannot bake font " + path);
     }
-    const int baked = stbtt_PackFontRange(&context, data.data(), 0, kFontBakeSize, kFirstFontChar,
-                                          static_cast<int>(packed.size()), packed.data());
+    const bool baked =
+        stbtt_PackFontRange(&context, data.data(), 0, kFontBakeSize, kFirstFontChar, kAsciiGlyphs, packed.data()) &&
+        stbtt_PackFontRange(&context, data.data(), 0, kFontBakeSize, kTimesChar, 1, &packed[kAsciiGlyphs]);
     stbtt_PackEnd(&context);
     if (!baked) {
         throw std::runtime_error("Cannot bake font " + path);
@@ -315,8 +318,12 @@ Font::~Font() {
 }
 
 const Font::Glyph* Font::glyph(char c) const {
-    const int index = static_cast<unsigned char>(c) - kFirstFontChar;
-    if (index < 0 || index >= static_cast<int>(glyphs_.size())) {
+    const int code = static_cast<unsigned char>(c);
+    if (code == kTimesChar) {
+        return &glyphs_[kAsciiGlyphs];
+    }
+    const int index = code - kFirstFontChar;
+    if (index < 0 || index >= kAsciiGlyphs) {
         return nullptr;
     }
     return &glyphs_[index];

@@ -84,7 +84,7 @@ private:
 
     unsigned id_ = 0;
     float ascent_ = 0.0f;
-    std::array<Glyph, 95> glyphs_{};
+    std::array<Glyph, 96> glyphs_{};  // printable ASCII, then the multiplication sign
 };
 
 }  // namespace gfx
