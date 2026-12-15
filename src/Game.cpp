@@ -68,11 +68,12 @@ constexpr std::array<std::array<float, 2>, 6> kHitShake = {
     {{0.0f, 0.0f}, {3.0f, -1.0f}, {-3.0f, 1.0f}, {2.0f, 0.0f}, {-1.0f, 0.0f}, {0.0f, 0.0f}}};
 
 // In Game::Sound order; files in assets/sounds/.
-constexpr std::array<const char*, 23> kSoundFiles = {
+constexpr std::array<const char*, 24> kSoundFiles = {
     "paddle_hit",     "wall_bounce",    "brick_hit_1",     "brick_hit_2",     "brick_hit_3", "brick_break_1",
     "brick_break_2",  "brick_break_3",  "gold_brick_hit",  "ball_launch",     "powerup_spawn", "powerup_collect",
     "powerdown_curse", "extra_life",    "combo",           "life_lost",       "level_complete", "game_over",
     "ui_click",       "ui_hover",       "ui_pause",        "ui_stone_door",   "ambient_temple_loop",
+    "laser_shot",
 };
 constexpr float kMusicVolume = 0.35f;
 // How far left/right sounds at the walls are panned (1 would be fully to one side).
@@ -996,7 +997,7 @@ void Game::fire() {
     if (active(Effect::Laser) && laserCooldown_ <= 0.0f) {
         lasers_.push_back({player_.centerX(), Player::kTop - kLaserHeight});
         laserCooldown_ = kLaserCooldown;
-        playSound(Sound::UiClick, player_.centerX());
+        playSound(Sound::LaserShot, player_.centerX());
     }
 }
 

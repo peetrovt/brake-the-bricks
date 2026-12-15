@@ -52,9 +52,9 @@ private:
     enum class Sound {
         PaddleHit, WallBounce, BrickHit1, BrickHit2, BrickHit3, BrickBreak1, BrickBreak2, BrickBreak3, GoldBrickHit,
         BallLaunch, PowerUpSpawn, PowerUpCollect, PowerDownCurse, ExtraLife, Combo, LifeLost, LevelComplete, GameOver,
-        UiClick, UiHover, UiPause, UiStoneDoor, AmbientLoop,
+        UiClick, UiHover, UiPause, UiStoneDoor, AmbientLoop, LaserShot,
     };
-    static constexpr int kSoundCount = 23;
+    static constexpr int kSoundCount = 24;
 
     // Power-ups that last for a while.
     enum class Effect { Fireball, Laser, Slow };
