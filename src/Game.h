@@ -20,7 +20,8 @@ class Game {
 public:
     // Loads the art from `dataDir` (the folder holding assets ); the OpenGL context must be current.
     // Throws std::runtime_error if an image is missing.
-    // A game saved at `savePath` is picked up where it was left; an empty path turns saving off.
+    // If a game was saved at `savePath`, a menu offers to continue it or start a new one; an empty path turns
+    // saving off.
     Game(const std::string& dataDir, std::string savePath);
 
     // Writes the game in progress to the save file, or removes the file when there is nothing to resume.
@@ -55,6 +56,13 @@ private:
         UiClick, UiHover, UiPause, UiStoneDoor, AmbientLoop, LaserShot,
     };
     static constexpr int kSoundCount = 24;
+
+    // Two choices over the frozen game.
+    enum class Menu {
+        None,
+        Start,  // continue or new game, when the program opens with a saved game
+        Quit,   // resume or quit, on Esc
+    };
 
     // Power-ups that last for a while.
     enum class Effect { Fireball, Laser, Slow };
@@ -102,6 +110,8 @@ private:
     void loadBestScore();
     void saveBestScore() const;
 
+    // Back to the first level with no score, waiting for Enter.
+    void newGame();
     void startLevel();
     // Clears power-ups and puts a single ball on a normal-sized paddle.
     void resetPaddleAndBall();
@@ -144,8 +154,10 @@ private:
     void drawBanner(const std::string& text) const;
     void drawHud() const;
     void drawHelp() const;
-    void drawQuitMenu() const;
-    void onQuitMenuKey(int key);
+    void drawMenu() const;
+    void openMenu(Menu menu);
+    void onMenuKey(int key);
+    void chooseFromMenu();
 
     audio::Mixer mixer_;
     std::array<int, kSoundCount> sounds_{};  // clip ids, -1 if the file could not be loaded
@@ -212,8 +224,8 @@ private:
     State state_ = State::Ready;
     std::string message_;
     bool helpVisible_ = false;
-    bool quitMenuVisible_ = false;  // freezes the game like the help does
-    int quitMenuChoice_ = 0;        // 0 resume, 1 quit
+    Menu menu_ = Menu::None;  // freezes the game like the help does
+    int menuChoice_ = 0;      // 0 is the first one, which never loses anything
     bool quitRequested_ = false;
     double pendingSeconds_ = 0.0;  // real time not yet turned into game steps
     int levelIndex_ = 0;

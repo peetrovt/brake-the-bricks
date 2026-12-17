@@ -52,6 +52,9 @@ The field is 1920x1080. The window opens at 80% of the screen and keeps the aspe
 
 The game also pauses when its window loses focus; press Enter to resume.
 
+The game is saved when you quit or pause. The next time it opens, choose **Continue** to pick it up where you left off or
+**New game** to start again from level 1. The best score is kept either way.
+
 Debug keys: Q clears the level, W/E shrinks/grows the paddle, R drops a random power-up, 1-8 drop each power-up
 in turn.
 

@@ -194,7 +194,11 @@ Game::Game(const std::string& dataDir, std::string savePath) : savePath_(std::mo
 
     startLevel();
     showMessage(State::Ready, kStartMessage);
-    this->load();  // the member, not the image loader above
+    // The member, not the image loader above. A saved game still waiting for its first launch has nothing to lose,
+    // so it starts without asking.
+    if (this->load() && state_ != State::Ready) {
+        openMenu(Menu::Start);
+    }
 }
 
 // The save file is plain text: a header line, then one line per value or object.
@@ -426,6 +430,15 @@ void Game::saveBestScore() const {
     std::filesystem::rename(temporary, path, error);
 }
 
+void Game::newGame() {
+    levelIndex_ = 0;
+    score_ = 0;
+    newBest_ = false;
+    lives_ = kPlayerDefaultLives;
+    startLevel();
+    showMessage(State::Ready, kStartMessage);
+}
+
 void Game::startLevel() {
     bricks_ = buildLevel(levelIndex_);
     oneShots_.clear();
@@ -487,44 +500,60 @@ void Game::pause() {
     save();
 }
 
-void Game::onQuitMenuKey(int key) {
+void Game::openMenu(Menu menu) {
+    menu_ = menu;
+    menuChoice_ = 0;  // so pressing Enter by habit neither quits nor drops the saved game
+}
+
+void Game::onMenuKey(int key) {
     switch (key) {
         case GLFW_KEY_ESCAPE:
-            quitMenuVisible_ = false;
             playSound(Sound::UiClick);
+            if (menu_ == Menu::Start) {
+                quitRequested_ = true;  // nothing has been played yet, and the saved game stays
+            } else {
+                menu_ = Menu::None;
+            }
             break;
         case GLFW_KEY_UP:
         case GLFW_KEY_DOWN:
         case GLFW_KEY_LEFT:
         case GLFW_KEY_RIGHT:
         case GLFW_KEY_TAB:
-            quitMenuChoice_ = 1 - quitMenuChoice_;
+            menuChoice_ = 1 - menuChoice_;
             playSound(Sound::UiHover);
             break;
         case GLFW_KEY_ENTER:
         case GLFW_KEY_KP_ENTER:
         case GLFW_KEY_SPACE:
             playSound(Sound::UiClick);
-            if (quitMenuChoice_ == 1) {
-                quitRequested_ = true;
-            } else {
-                quitMenuVisible_ = false;
-            }
+            chooseFromMenu();
             break;
     }
 }
 
+void Game::chooseFromMenu() {
+    const Menu menu = menu_;
+    menu_ = Menu::None;
+    if (menu == Menu::Quit) {
+        quitRequested_ = menuChoice_ == 1;
+    } else if (menuChoice_ == 1) {
+        newGame();
+    } else if (state_ == State::Paused) {
+        state_ = State::Playing;  // choosing to continue is enough, without another Enter to unpause
+    }
+}
+
 void Game::onKeyPress(int key) {
-    if (quitMenuVisible_) {
-        onQuitMenuKey(key);
+    if (menu_ != Menu::None) {
+        onMenuKey(key);
         return;
     }
     if (key == GLFW_KEY_ESCAPE) {
         if (helpVisible_) {
             helpVisible_ = false;
         } else {
-            quitMenuVisible_ = true;
-            quitMenuChoice_ = 0;  // Resume, so pressing Esc then Enter by habit does not quit
+            openMenu(Menu::Quit);
         }
         playSound(Sound::UiClick);
         return;
@@ -570,11 +599,7 @@ void Game::onKeyPress(int key) {
                     launch();
                     break;
                 case State::Won:
-                    levelIndex_ = 0;
-                    score_ = 0;
-                    newBest_ = false;
-                    lives_ = kPlayerDefaultLives;
-                    startLevel();
+                    newGame();
                     playSound(Sound::UiStoneDoor);
                     launch();
                     break;
@@ -622,7 +647,7 @@ void Game::onKeyPress(int key) {
 }
 
 void Game::update(double seconds, int moveDirection) {
-    if (helpVisible_ || quitMenuVisible_) {
+    if (helpVisible_ || menu_ != Menu::None) {
         return;
     }
 
@@ -1186,12 +1211,12 @@ void Game::draw() const {
     if (helpVisible_) {
         drawHelp();
     }
-    if (quitMenuVisible_) {
-        drawQuitMenu();
+    if (menu_ != Menu::None) {
+        drawMenu();
     }
 }
 
-void Game::drawQuitMenu() const {
+void Game::drawMenu() const {
     const gfx::Rect panel{660.0f, 330.0f, 600.0f, 420.0f};
     gfx::fillRect({0.0f, 0.0f, kFieldWidth, kFieldHeight}, {0.0f, 0.0f, 0.0f, 0.55f});
     gfx::fillRect(panel, {0.13f, 0.09f, 0.05f, 0.96f});
@@ -1199,22 +1224,28 @@ void Game::drawQuitMenu() const {
     auto centred = [&](const std::string& text, float y, float size, const gfx::Color& color) {
         font_->draw(text, panel.x + (panel.w - font_->width(text, size)) * 0.5f, y, size, color);
     };
-    centred("Quit the game?", panel.y + 40.0f, 60.0f, kMessageColor);
-    if (state_ != State::GameOver && state_ != State::Won) {
-        centred("Your game will be saved.", panel.y + 120.0f, 30.0f, {1.0f, 1.0f, 1.0f, 0.6f});
+    const bool start = menu_ == Menu::Start;
+    std::string note;
+    if (start) {
+        note = "Saved game: level " + std::to_string(levelIndex_ + 1) + ", score " + std::to_string(score_) +
+               ", lives " + std::to_string(lives_);
+    } else if (state_ != State::GameOver && state_ != State::Won) {
+        note = "Your game will be saved.";
     }
+    centred(start ? "Welcome back" : "Quit the game?", panel.y + 40.0f, 60.0f, kMessageColor);
+    centred(note, panel.y + 120.0f, 30.0f, {1.0f, 1.0f, 1.0f, 0.6f});
 
-    const char* options[] = {"Resume", "Quit"};
+    const char* options[] = {start ? "Continue" : "Resume", start ? "New game" : "Quit"};
     for (int i = 0; i < 2; ++i) {
         const gfx::Rect button{panel.x + 100.0f, panel.y + 190.0f + i * 90.0f, panel.w - 200.0f, 70.0f};
-        const bool selected = i == quitMenuChoice_;
+        const bool selected = i == menuChoice_;
         gfx::fillRect(button, selected ? gfx::Color{0.45f, 0.32f, 0.15f, 1.0f} : gfx::Color{1.0f, 1.0f, 1.0f, 0.08f});
         const float size = 42.0f;
         font_->draw(options[i], button.x + (button.w - font_->width(options[i], size)) * 0.5f,
                     button.y + (button.h - size * 1.15f) * 0.5f, size, selected ? kMessageColor : kWhite);
     }
-    centred("Up / Down - Choose    Enter - Confirm    Esc - Back", panel.y + 380.0f, 22.0f,
-            {1.0f, 1.0f, 1.0f, 0.6f});
+    centred(std::string("Up / Down - Choose    Enter - Confirm    Esc - ") + (start ? "Quit" : "Back"),
+            panel.y + 380.0f, 22.0f, {1.0f, 1.0f, 1.0f, 0.6f});
 }
 
 void Game::drawMessage(const std::string& text) const {
