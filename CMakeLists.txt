@@ -59,6 +59,7 @@ add_executable(brake_the_bricks
     src/Ball.cpp
     src/Brick.cpp
     src/Game.cpp
+    src/Hud.cpp
     src/Level.cpp
     src/Player.cpp
     src/PowerUp.cpp

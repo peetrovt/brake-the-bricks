@@ -23,26 +23,17 @@ constexpr float kSlowFactor = 0.65f;
 
 constexpr float kLaserCooldown = 0.2f;
 
-
 // Keeps a long stall (window dragged, debugger) from replaying seconds of game at once.
 constexpr int kMaxStepsPerUpdate = 60;
-
-// In Effect order: the power-up whose icon shows it in the HUD.
-constexpr std::array<PowerUpKind, kEffectCount> kEffectIcons = {PowerUpKind::Fireball, PowerUpKind::Laser, PowerUpKind::Slow};
 
 // Extra points for a gold brick, on top of the usual 10.
 constexpr int kGoldBonus = 50;
 
 constexpr float kBallLostY = 1040.0f;
-constexpr float kBannerCentreY = 800.0f;
-constexpr float kPanelY = 12.0f;
-constexpr float kPanelWidth = 400.0f;
-constexpr float kPanelHeight = 80.0f;
 
 constexpr float kShakeBrick = 4.0f;
 constexpr float kShakeGold = 8.0f;
 constexpr int kStepsPerTrailParticle = 2;
-constexpr float kBannerGrowSeconds = 0.35f;
 
 // brick_hit_flash in atlas.json: how far the brick is nudged on each frame.
 constexpr std::array<std::array<float, 2>, 6> kHitShake = {
@@ -64,10 +55,6 @@ constexpr float kPanWidth = 0.6f;
 constexpr int kComboBricks = 4;
 constexpr float kComboSeconds = 0.6f;
 
-const gfx::Color kMessageColor{1.0f, 0.82f, 0.42f, 1.0f};
-const gfx::Color kHudColor{0.99f, 0.87f, 0.58f, 1.0f};
-const gfx::Color kWhite{1.0f, 1.0f, 1.0f, 1.0f};
-
 // How far a paddle moving at full speed tilts the bounce in its direction, in radians.
 constexpr float kPaddleSpinAngle = 0.3f;
 
@@ -88,8 +75,9 @@ void followPaddle(Ball& ball, const Player& player) {
 
 }  // namespace
 
-Game::Game(const std::string& dataDir, std::string savePath) : art_(dataDir), visuals_(art_), saveFile_(std::move(savePath)) {
-    bestScore_ = saveFile_.loadBestScore();
+Game::Game(const std::string& dataDir, std::string savePath)
+    : art_(dataDir), visuals_(art_), hud_(art_), saveFile_(std::move(savePath)) {
+    screen_.bestScore = saveFile_.loadBestScore();
 
     static_assert(kSoundFiles.size() == kSoundCount, "one file per Game::Sound");
     for (int i = 0; i < kSoundCount; ++i) {
@@ -107,7 +95,7 @@ Game::Game(const std::string& dataDir, std::string savePath) : art_(dataDir), vi
 }
 
 void Game::save() const {
-    saveFile_.saveBestScore(bestScore_);
+    saveFile_.saveBestScore(screen_.bestScore);
     saveFile_.save(state_);
 }
 
@@ -117,8 +105,8 @@ bool Game::load() {
         return false;
     }
     state_ = std::move(*saved);
-    bestScore_ = std::max(bestScore_, state_.score);
-    newBest_ = state_.score > 0 && state_.score == bestScore_;
+    screen_.bestScore = std::max(screen_.bestScore, state_.score);
+    screen_.newBest = state_.score > 0 && state_.score == screen_.bestScore;
     rememberPositions();
     visuals_.clearTexts();
     visuals_.clearLevel();
@@ -145,7 +133,7 @@ bool Game::load() {
 void Game::newGame() {
     state_.levelIndex = 0;
     state_.score = 0;
-    newBest_ = false;
+    screen_.newBest = false;
     state_.lives = kPlayerDefaultLives;
     startLevel();
     showMessage(Phase::Ready, kStartMessage);
@@ -181,7 +169,7 @@ void Game::rememberPositions() {
 
 void Game::showMessage(Phase phase, const std::string& message) {
     state_.phase = phase;
-    message_ = message;
+    screen_.message = message;
     visuals_.restartBanner();
 }
 
@@ -211,18 +199,18 @@ void Game::pause() {
 }
 
 void Game::openMenu(Menu menu) {
-    menu_ = menu;
-    menuChoice_ = 0;  // so pressing Enter by habit neither quits nor drops the saved game
+    screen_.menu = menu;
+    screen_.menuChoice = 0;  // so pressing Enter by habit neither quits nor drops the saved game
 }
 
 void Game::onMenuKey(int key) {
     switch (key) {
         case GLFW_KEY_ESCAPE:
             playSound(Sound::UiClick);
-            if (menu_ == Menu::Start) {
+            if (screen_.menu == Menu::Start) {
                 quitRequested_ = true;  // nothing has been played yet, and the saved game stays
             } else {
-                menu_ = Menu::None;
+                screen_.menu = Menu::None;
             }
             break;
         case GLFW_KEY_UP:
@@ -230,7 +218,7 @@ void Game::onMenuKey(int key) {
         case GLFW_KEY_LEFT:
         case GLFW_KEY_RIGHT:
         case GLFW_KEY_TAB:
-            menuChoice_ = 1 - menuChoice_;
+            screen_.menuChoice = 1 - screen_.menuChoice;
             playSound(Sound::UiHover);
             break;
         case GLFW_KEY_ENTER:
@@ -243,11 +231,11 @@ void Game::onMenuKey(int key) {
 }
 
 void Game::chooseFromMenu() {
-    const Menu menu = menu_;
-    menu_ = Menu::None;
+    const Menu menu = screen_.menu;
+    screen_.menu = Menu::None;
     if (menu == Menu::Quit) {
-        quitRequested_ = menuChoice_ == 1;
-    } else if (menuChoice_ == 1) {
+        quitRequested_ = screen_.menuChoice == 1;
+    } else if (screen_.menuChoice == 1) {
         newGame();
     } else if (state_.phase == Phase::Paused) {
         state_.phase = Phase::Playing;  // choosing to continue is enough, without another Enter to unpause
@@ -255,13 +243,13 @@ void Game::chooseFromMenu() {
 }
 
 void Game::onKeyPress(int key) {
-    if (menu_ != Menu::None) {
+    if (screen_.menu != Menu::None) {
         onMenuKey(key);
         return;
     }
     if (key == GLFW_KEY_ESCAPE) {
-        if (helpVisible_) {
-            helpVisible_ = false;
+        if (screen_.helpVisible) {
+            screen_.helpVisible = false;
         } else {
             openMenu(Menu::Quit);
         }
@@ -269,7 +257,7 @@ void Game::onKeyPress(int key) {
         return;
     }
     if (key == GLFW_KEY_H || key == GLFW_KEY_F1) {
-        helpVisible_ = !helpVisible_;
+        screen_.helpVisible = !screen_.helpVisible;
         playSound(Sound::UiHover);
         return;
     }
@@ -277,7 +265,7 @@ void Game::onKeyPress(int key) {
         mixer_.setMuted(!mixer_.muted());
         return;
     }
-    if (helpVisible_) {
+    if (screen_.helpVisible) {
         return;
     }
 
@@ -302,7 +290,7 @@ void Game::onKeyPress(int key) {
                 case Phase::GameOver:
                     // Like the original, a new game continues from the level that was lost.
                     state_.score = 0;
-                    newBest_ = false;
+                    screen_.newBest = false;
                     state_.lives = kPlayerDefaultLives;
                     startLevel();
                     playSound(Sound::UiStoneDoor);
@@ -357,7 +345,7 @@ void Game::onKeyPress(int key) {
 }
 
 void Game::update(double seconds, int moveDirection) {
-    if (helpVisible_ || menu_ != Menu::None) {
+    if (screen_.helpVisible || screen_.menu != Menu::None) {
         return;
     }
 
@@ -373,9 +361,9 @@ void Game::update(double seconds, int moveDirection) {
     if (steps == kMaxStepsPerUpdate) {
         pendingSeconds_ = 0.0;
     }
-    if (state_.score > bestScore_) {
-        bestScore_ = state_.score;
-        newBest_ = true;
+    if (state_.score > screen_.bestScore) {
+        screen_.bestScore = state_.score;
+        screen_.newBest = true;
     }
 }
 
@@ -408,8 +396,8 @@ void Game::step(int moveDirection) {
                     showMessage(Phase::LevelComplete, "Level " + std::to_string(state_.levelIndex + 1));
                 } else {
                     showMessage(Phase::Won, "WIN!");
-                    bestScore_ = std::max(bestScore_, state_.score);
-                    saveFile_.saveBestScore(bestScore_);
+                    screen_.bestScore = std::max(screen_.bestScore, state_.score);
+                    saveFile_.saveBestScore(screen_.bestScore);
                 }
             }
             break;
@@ -673,8 +661,8 @@ void Game::loseLife() {
     } else {
         showMessage(Phase::GameOver, "GAME OVER");
         playSound(Sound::GameOver);
-        bestScore_ = std::max(bestScore_, state_.score);
-        saveFile_.saveBestScore(bestScore_);
+        screen_.bestScore = std::max(screen_.bestScore, state_.score);
+        saveFile_.saveBestScore(screen_.bestScore);
     }
 }
 
@@ -777,166 +765,7 @@ void Game::draw() const {
     gfx::setOffset(0.0f, 0.0f);
 
     visuals_.drawTexts();
-    if (state_.phase == Phase::Ready || state_.phase == Phase::LevelComplete || state_.phase == Phase::GameOver ||
-        state_.phase == Phase::Won) {
-        drawBanner(message_);
-        if ((state_.phase == Phase::GameOver || state_.phase == Phase::Won) && newBest_) {
-            // Under the banner, above the paddle.
-            const std::string text = "New best score!";
-            const float size = 40.0f;
-            gfx::Color color = kMessageColor;
-            color.a = std::min(visuals_.bannerSeconds() / kBannerGrowSeconds, 1.0f);
-            art_.font->draw(text, (kFieldWidth - art_.font->width(text, size)) * 0.5f, 925.0f, size, color);
-        }
-    } else if (state_.phase != Phase::Playing && !message_.empty()) {
-        drawMessage(message_);
-    }
-    drawHud();
-    if (helpVisible_) {
-        drawHelp();
-    }
-    if (menu_ != Menu::None) {
-        drawMenu();
-    }
-}
-
-void Game::drawMenu() const {
-    const gfx::Rect panel{660.0f, 330.0f, 600.0f, 420.0f};
-    gfx::fillRect({0.0f, 0.0f, kFieldWidth, kFieldHeight}, {0.0f, 0.0f, 0.0f, 0.55f});
-    gfx::fillRect(panel, {0.13f, 0.09f, 0.05f, 0.96f});
-
-    auto centred = [&](const std::string& text, float y, float size, const gfx::Color& color) {
-        art_.font->draw(text, panel.x + (panel.w - art_.font->width(text, size)) * 0.5f, y, size, color);
-    };
-    const bool start = menu_ == Menu::Start;
-    std::string note;
-    if (start) {
-        note = "Saved game: level " + std::to_string(state_.levelIndex + 1) + ", score " + std::to_string(state_.score) +
-               ", lives " + std::to_string(state_.lives);
-    } else if (state_.phase != Phase::GameOver && state_.phase != Phase::Won) {
-        note = "Your game will be saved.";
-    }
-    centred(start ? "Welcome back" : "Quit the game?", panel.y + 40.0f, 60.0f, kMessageColor);
-    centred(note, panel.y + 120.0f, 30.0f, {1.0f, 1.0f, 1.0f, 0.6f});
-
-    const char* options[] = {start ? "Continue" : "Resume", start ? "New game" : "Quit"};
-    for (int i = 0; i < 2; ++i) {
-        const gfx::Rect button{panel.x + 100.0f, panel.y + 190.0f + i * 90.0f, panel.w - 200.0f, 70.0f};
-        const bool selected = i == menuChoice_;
-        gfx::fillRect(button, selected ? gfx::Color{0.45f, 0.32f, 0.15f, 1.0f} : gfx::Color{1.0f, 1.0f, 1.0f, 0.08f});
-        const float size = 42.0f;
-        art_.font->draw(options[i], button.x + (button.w - art_.font->width(options[i], size)) * 0.5f,
-                    button.y + (button.h - size * 1.15f) * 0.5f, size, selected ? kMessageColor : kWhite);
-    }
-    centred(std::string("Up / Down - Choose    Enter - Confirm    Esc - ") + (start ? "Quit" : "Back"),
-            panel.y + 380.0f, 22.0f, {1.0f, 1.0f, 1.0f, 0.6f});
-}
-
-void Game::drawMessage(const std::string& text) const {
-    // As big as fits the field, up to the size the font is sharp at.
-    const float size = std::min(1600.0f / art_.font->width(text, 1.0f), 90.0f);
-    const float x = (kFieldWidth - art_.font->width(text, size)) * 0.5f;
-    // Between the lowest brick row of the tallest level and the paddle.
-    const float y = 840.0f - 0.5f * size;
-    art_.font->draw(text, x, y, size, kMessageColor);
-}
-
-void Game::drawBanner(const std::string& text) const {
-    const float t = std::min(visuals_.bannerSeconds() / kBannerGrowSeconds, 1.0f);
-    const float scale = 0.3f + 0.7f * (1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t));
-    const float width = art_.bannerImage->width() * scale;
-    const float height = art_.bannerImage->height() * scale;
-    gfx::drawImage(*art_.bannerImage, {(kFieldWidth - width) * 0.5f, kBannerCentreY - height * 0.5f, width, height}, t);
-
-    const float size = std::min(780.0f / art_.font->width(text, 1.0f), 90.0f) * scale;
-    gfx::Color color = kMessageColor;
-    color.a = t;
-    // The capitals of this font sit just below the middle of the line.
-    art_.font->draw(text, (kFieldWidth - art_.font->width(text, size)) * 0.5f, kBannerCentreY - 0.57f * size, size, color);
-}
-
-void Game::drawHud() const {
-    const float size = 40.0f;
-    const float spacing = 60.0f;
-    const float textY = kPanelY + (kPanelHeight - size * 1.15f) * 0.5f;
-    const float panelStep = kPanelWidth + 10.0f;
-
-    auto panel = [&](int index) {
-        const float x = 20.0f + index * panelStep;
-        gfx::drawImage(*art_.panelImage, {x, kPanelY, kPanelWidth, kPanelHeight});
-        return x;
-    };
-    auto centred = [&](float panelX, float width) { return panelX + (kPanelWidth - width) * 0.5f; };
-
-    // The score with the best score in smaller type below it.
-    const float scoreSize = 34.0f;
-    const float bestSize = 26.0f;
-    const float scoreY = kPanelY + (kPanelHeight - (scoreSize + bestSize) * 1.15f) * 0.5f;
-    const float scorePanel = panel(0);
-    const std::string score = "Score: " + std::to_string(state_.score);
-    art_.font->draw(score, centred(scorePanel, art_.font->width(score, scoreSize)), scoreY, scoreSize, kHudColor);
-    const std::string best = "Best: " + std::to_string(bestScore_);
-    art_.font->draw(best, centred(scorePanel, art_.font->width(best, bestSize)), scoreY + scoreSize * 1.15f, bestSize,
-                {kHudColor.r, kHudColor.g, kHudColor.b, 0.7f});
-
-    // Lives can pile up past what fits as a row of icons, so one icon and a count.
-    const std::string lives = "x " + std::to_string(state_.lives);
-    const float iconGap = 12.0f;
-    const float iconSize = static_cast<float>(art_.lifeIcon->width());
-    const float livesX = centred(panel(1), iconSize + iconGap + art_.font->width(lives, size));
-    gfx::drawImage(*art_.lifeIcon, {livesX, kPanelY + (kPanelHeight - iconSize) * 0.5f, iconSize, iconSize});
-    art_.font->draw(lives, livesX + iconSize + iconGap, textY, size, kHudColor);
-
-    const std::string level = "Level " + std::to_string(state_.levelIndex + 1) + "/" + std::to_string(levels().size());
-    art_.font->draw(level, centred(panel(2), art_.font->width(level, size)), textY, size, kHudColor);
-
-    const std::string help = "H - Help";
-    float right = kFieldWidth - 40.0f - art_.font->width(help, size);
-    art_.font->draw(help, right, textY, size, {1.0f, 1.0f, 1.0f, 0.6f});
-
-    // Running effects: an icon with a bar for the time left, right to left before the help hint.
-    const float icon = 44.0f;
-    const float iconY = 22.0f;
-    right -= spacing;
-    for (int effect = 0; effect < kEffectCount; ++effect) {
-        const float left = state_.effectSeconds[effect];
-        if (left <= 0.0f) {
-            continue;
-        }
-        right -= icon;
-        gfx::drawImage(*art_.powerUpImages[static_cast<int>(kEffectIcons[effect])], {right, iconY, icon, icon});
-        gfx::fillRect({right, iconY + icon + 6.0f, icon, 5.0f}, {1.0f, 1.0f, 1.0f, 0.2f});
-        gfx::fillRect({right, iconY + icon + 6.0f, icon * left / kEffectSeconds[effect], 5.0f}, kWhite);
-        right -= 16.0f;
-    }
-}
-
-void Game::drawHelp() const {
-    const gfx::Rect panel{360.0f, 110.0f, 1200.0f, 860.0f};
-    gfx::fillRect({0.0f, 0.0f, kFieldWidth, kFieldHeight}, {0.0f, 0.0f, 0.0f, 0.55f});
-    gfx::fillRect(panel, {0.13f, 0.09f, 0.05f, 0.96f});
-
-    auto centred = [&](const std::string& text, float y, float size, const gfx::Color& color) {
-        art_.font->draw(text, panel.x + (panel.w - art_.font->width(text, size)) * 0.5f, y, size, color);
-    };
-    centred("Brake The Bricks 2.0", panel.y + 30.0f, 66.0f, kMessageColor);
-    centred("Left / Right - Move    Enter - Start / Pause", panel.y + 115.0f, 33.0f, kWhite);
-    centred("Space - Launch / Fire lasers    M - Sound    F11 - Fullscreen    Esc - Quit", panel.y + 155.0f, 33.0f, kWhite);
-
-    const float icon = 64.0f;
-    const float rowHeight = 120.0f;
-    for (int kind = 0; kind < kPowerUpKindCount; ++kind) {
-        const float x = panel.x + 80.0f + (kind / 4) * 560.0f;
-        const float y = panel.y + 240.0f + (kind % 4) * rowHeight;
-        gfx::drawImage(*art_.powerUpImages[kind], {x, y, icon, icon});
-        const auto powerUp = static_cast<PowerUpKind>(kind);
-        art_.font->draw(powerUpName(powerUp), x + icon + 24.0f, y - 8.0f, 44.0f, kMessageColor);
-        art_.font->draw(powerUpDescription(powerUp), x + icon + 24.0f, y + 40.0f, 33.0f, kWhite);
-    }
-
-    centred("Debug: Q clear level, W/E paddle size, R random power-up, 1-8 drop power-up", panel.y + 787.0f, 22.0f,
-            {1.0f, 1.0f, 1.0f, 0.6f});
-    centred("H - Close help", panel.y + 817.0f, 22.0f, {1.0f, 1.0f, 1.0f, 0.6f});
+    hud_.draw(state_, screen_, visuals_.bannerSeconds());
 }
 
 }  // namespace btb

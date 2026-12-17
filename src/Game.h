@@ -4,6 +4,7 @@
 #include "Audio.h"
 #include "GameConstants.h"
 #include "GameState.h"
+#include "Hud.h"
 #include "SaveFile.h"
 #include "Visuals.h"
 
@@ -46,13 +47,6 @@ private:
     };
     static constexpr int kSoundCount = 24;
 
-    // Two choices over the frozen game.
-    enum class Menu {
-        None,
-        Start,  // continue or new game, when the program opens with a saved game
-        Quit,   // resume or quit, on Esc
-    };
-
     // Returns false, leaving the game as it was, if the file is missing or not a valid save.
     bool load();
 
@@ -89,11 +83,6 @@ private:
     void drawBall(const Ball& ball) const;
     // Remembers where the paddle and balls are, so draw() can place them between this and the next step.
     void rememberPositions();
-    void drawMessage(const std::string& text) const;
-    void drawBanner(const std::string& text) const;
-    void drawHud() const;
-    void drawHelp() const;
-    void drawMenu() const;
     void openMenu(Menu menu);
     void onMenuKey(int key);
     void chooseFromMenu();
@@ -103,18 +92,14 @@ private:
 
     Art art_;
     Visuals visuals_;
+    Hud hud_;
     GameState state_;
     int trailSteps_ = 0;
 
     SaveFile saveFile_;
-    std::string message_;
-    bool helpVisible_ = false;
-    Menu menu_ = Menu::None;  // freezes the game like the help does
-    int menuChoice_ = 0;      // 0 is the first one, which never loses anything
+    Screen screen_;
     bool quitRequested_ = false;
     double pendingSeconds_ = 0.0;  // real time not yet turned into game steps
-    int bestScore_ = 0;     // includes the game in progress
-    bool newBest_ = false;  // the game in progress has beaten the best score from before it
 };
 
 }  // namespace btb
