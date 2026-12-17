@@ -35,10 +35,6 @@ constexpr float kShakeBrick = 4.0f;
 constexpr float kShakeGold = 8.0f;
 constexpr int kStepsPerTrailParticle = 2;
 
-// brick_hit_flash in atlas.json: how far the brick is nudged on each frame.
-constexpr std::array<std::array<float, 2>, 6> kHitShake = {
-    {{0.0f, 0.0f}, {3.0f, -1.0f}, {-3.0f, 1.0f}, {2.0f, 0.0f}, {-1.0f, 0.0f}, {0.0f, 0.0f}}};
-
 // In Game::Sound order; files in assets/sounds/.
 constexpr std::array<const char*, 24> kSoundFiles = {
     "paddle_hit",     "wall_bounce",    "brick_hit_1",     "brick_hit_2",     "brick_hit_3", "brick_break_1",
@@ -76,7 +72,7 @@ void followPaddle(Ball& ball, const Player& player) {
 }  // namespace
 
 Game::Game(const std::string& dataDir, std::string savePath)
-    : art_(dataDir), visuals_(art_), hud_(art_), saveFile_(std::move(savePath)) {
+    : art_(dataDir), visuals_(art_), view_(art_), hud_(art_), saveFile_(std::move(savePath)) {
     screen_.bestScore = saveFile_.loadBestScore();
 
     static_assert(kSoundFiles.size() == kSoundCount, "one file per Game::Sound");
@@ -675,96 +671,8 @@ bool Game::levelCleared() const {
     return std::all_of(state_.bricks.begin(), state_.bricks.end(), [](const Brick& b) { return b.unbreakable(); });
 }
 
-void Game::drawTorches() const {
-    for (size_t i = 0; i < kTorchX.size(); ++i) {
-        // Between 0.8 and 1.0; the two torches flicker out of step.
-        const float flicker = 0.9f + 0.06f * std::sin(visuals_.clock() * 11.0f + i * 2.0f) + 0.04f * std::sin(visuals_.clock() * 23.0f + i);
-        const float half = art_.torchGlow->width() * 0.5f;
-        gfx::drawImage(*art_.torchGlow, {kTorchX[i] - half, kTorchY - half, 2.0f * half, 2.0f * half}, flicker,
-                       gfx::Blend::Additive);
-        art_.torchFlame->draw(visuals_.clock() + i * 0.31f, kTorchX[i], kTorchY);
-    }
-}
-
-void Game::drawBrick(const Brick& brick) const {
-    const bool animating = brick.hitSeconds >= 0.0f;
-    if (animating && brick.unbreakable()) {
-        art_.obsidianClang->draw(brick.hitSeconds, brick.centerX(), brick.centerY());
-        return;
-    }
-    float dx = 0.0f;
-    float dy = 0.0f;
-    if (animating) {
-        const auto& nudge = kHitShake[art_.hitFlash->frameAt(brick.hitSeconds)];
-        dx = nudge[0];
-        dy = nudge[1];
-    }
-    const gfx::Texture& image = *art_.brickImages[static_cast<int>(brick.type)][brick.variant][brick.cracks()];
-    gfx::drawImage(image, {brick.x + dx, brick.y + dy, Brick::kWidth, Brick::kHeight});
-    if (animating) {
-        art_.hitFlash->draw(brick.hitSeconds, brick.centerX() + dx, brick.centerY() + dy, 0.0f, gfx::Blend::Additive);
-    }
-}
-
-void Game::drawBall(const Ball& ball) const {
-    const float t = static_cast<float>(pendingSeconds_ / kStepSeconds);
-    const float x = ball.previousX + (ball.x - ball.previousX) * t;
-    const float y = ball.previousY + (ball.y - ball.previousY) * t;
-    art_.ballGlowPulse->draw(visuals_.clock(), x, y, 0.0f, gfx::Blend::Additive);
-    if (state_.active(Effect::Fireball)) {
-        // The flame points up in the sprite; this turns it to trail behind the ball.
-        art_.ballFire->draw(visuals_.clock(), x, y, std::atan2(ball.dy, ball.dx) - kPi * 0.5f);
-    } else {
-        gfx::drawImage(*art_.ballImage, {x - Ball::kRadius, y - Ball::kRadius, 2.0f * Ball::kRadius, 2.0f * Ball::kRadius});
-    }
-}
-
 void Game::draw() const {
-    // Under the shaken copy, so the edges it uncovers show the wall rather than black.
-    gfx::drawImage(*art_.background, {0.0f, 0.0f, kFieldWidth, kFieldHeight});
-    gfx::setOffset(visuals_.shakeX(), visuals_.shakeY());
-    gfx::drawImage(*art_.background, {0.0f, 0.0f, kFieldWidth, kFieldHeight});
-
-    drawTorches();
-    visuals_.drawRoomParticles();
-
-    for (const Brick& brick : state_.bricks) {
-        drawBrick(brick);
-    }
-
-    // Frames fall between game steps, so moving things are drawn part way from the last step to this one.
-    // Otherwise a frame would show a whole step more or less than its neighbours, which looks like stutter.
-    const float t = static_cast<float>(pendingSeconds_ / kStepSeconds);
-    // How long ago lasers and power-ups, which move in straight lines, were where they are drawn.
-    const float behind = state_.phase == Phase::Playing ? (1.0f - t) * static_cast<float>(kStepSeconds) : 0.0f;
-
-    for (const Laser& laser : state_.lasers) {
-        art_.laserShot->draw(visuals_.clock(), laser.x, laser.y + Laser::kSpeed * behind + Laser::kHeight * 0.5f, 0.0f, gfx::Blend::Additive);
-    }
-    for (const PowerUp& powerUp : state_.powerUps) {
-        art_.powerUpAnimations[static_cast<int>(powerUp.kind)]->draw(visuals_.clock(), powerUp.x,
-                                                                   powerUp.y - powerUp.speed * behind);
-    }
-
-    const int paddleSize = static_cast<int>(state_.player.size());
-    Rect paddle = state_.player.rect();
-    const float paddleX = state_.previousPaddleX + (state_.player.centerX() - state_.previousPaddleX) * t;
-    paddle.x = paddleX - paddle.w * 0.5f;
-    if (visuals_.paddleGlowSeconds() >= 0.0f) {
-        art_.paddleGlow[paddleSize]->draw(visuals_.paddleGlowSeconds(), paddleX, paddle.y + paddle.h * 0.5f);
-    } else {
-        gfx::drawImage(*art_.paddleImages[paddleSize], {paddle.x, paddle.y, paddle.w, paddle.h});
-    }
-
-    visuals_.drawTrail();
-    for (const Ball& ball : state_.balls) {
-        drawBall(ball);
-    }
-    visuals_.drawOneShots();
-
-    gfx::setOffset(0.0f, 0.0f);
-
-    visuals_.drawTexts();
+    view_.draw(state_, visuals_, static_cast<float>(pendingSeconds_ / kStepSeconds));
     hud_.draw(state_, screen_, visuals_.bannerSeconds());
 }
 

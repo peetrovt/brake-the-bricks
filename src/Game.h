@@ -6,6 +6,7 @@
 #include "GameState.h"
 #include "Hud.h"
 #include "SaveFile.h"
+#include "View.h"
 #include "Visuals.h"
 
 #include <array>
@@ -78,9 +79,6 @@ private:
     float ballSpeed() const;
     bool levelCleared() const;
 
-    void drawTorches() const;
-    void drawBrick(const Brick& brick) const;
-    void drawBall(const Ball& ball) const;
     // Remembers where the paddle and balls are, so draw() can place them between this and the next step.
     void rememberPositions();
     void openMenu(Menu menu);
@@ -92,6 +90,7 @@ private:
 
     Art art_;
     Visuals visuals_;
+    View view_;
     Hud hud_;
     GameState state_;
     int trailSteps_ = 0;

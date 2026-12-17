@@ -66,6 +66,7 @@ add_executable(brake_the_bricks
     src/Random.cpp
     src/Renderer.cpp
     src/SaveFile.cpp
+    src/View.cpp
     src/Visuals.cpp
 )
 target_include_directories(brake_the_bricks PRIVATE src third_party)

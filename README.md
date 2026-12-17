@@ -85,10 +85,16 @@ Running effects are shown top right with a bar for the time left.
 
 ## Layout
 
-- `src/Game.*`: game states, collisions, power-ups, scoring, drawing
+- `src/Game.*`: the rules: game states, collisions, power-ups, scoring, plus input and choosing the sounds
+- `src/GameState.h`: the data the rules work on, which is what gets saved
+- `src/SaveFile.*`: reads and writes the saved game and the best score
+- `src/View.*`: draws the field: room, bricks, paddle, balls
+- `src/Hud.*`: draws the score panels, messages, menus and help
+- `src/Visuals.*`: particles, one-off animations, floating labels, screen shake
+- `src/Art.*`: loads the images, animations and font
 - `src/Level.*`: the ten brick layouts and per-level speed and brick mix
 - `src/Ball.*`, `src/Player.*`, `src/Brick.*`, `src/PowerUp.*`: the game objects
-- `src/Animation.*`: horizontal sprite strips, with the frame data from `assets/atlas.json` passed in by `Game`
+- `src/Animation.*`: horizontal sprite strips, with the frame data from `assets/atlas.json` passed in by `Art`
 - `src/Renderer.*`: OpenGL drawing, PNG textures, pixel font, TrueType fonts
 - `src/Audio.*`: loads the `.ogg` sounds and mixes them on the audio thread (silent if there is no sound device)
 - `assets/`: the Ancient Temple art pack
