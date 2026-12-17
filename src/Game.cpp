@@ -7,18 +7,13 @@
 #include <GLFW/glfw3.h>
 #include <algorithm>
 #include <cmath>
-#include <filesystem>
-#include <fstream>
-#include <limits>
+#include <optional>
 #include <utility>
 
 namespace btb {
 namespace {
 
 constexpr const char* kStartMessage = "Press Enter to Start!";
-constexpr const char* kSaveHeader = "brake-the-bricks-save";
-constexpr const char* kBestScoreFile = "best.txt";
-constexpr int kSaveVersion = 1;
 
 constexpr float kPi = 3.14159265358979f;
 // Hitting the ball with the very end of the paddle sends it off at this angle from vertical.
@@ -116,11 +111,8 @@ void followPaddle(Ball& ball, const Player& player) {
 
 }  // namespace
 
-Game::Game(const std::string& dataDir, std::string savePath) : savePath_(std::move(savePath)) {
-    if (!savePath_.empty()) {
-        bestScorePath_ = (std::filesystem::path(savePath_).parent_path() / kBestScoreFile).string();
-    }
-    loadBestScore();
+Game::Game(const std::string& dataDir, std::string savePath) : saveFile_(std::move(savePath)) {
+    bestScore_ = saveFile_.loadBestScore();
     const std::string art = dataDir + "/assets/";
     auto load = [&](const std::string& name) { return std::make_unique<gfx::Texture>(art + name); };
     auto strip = [&](const std::string& name, const AnimationInfo& info) {
@@ -196,177 +188,19 @@ Game::Game(const std::string& dataDir, std::string savePath) : savePath_(std::mo
     }
 }
 
-// The save file is plain text: a header line, then one line per value or object.
-// Only what the rules depend on is kept; animations and particles start afresh.
 void Game::save() const {
-    if (savePath_.empty()) {
-        return;
-    }
-    saveBestScore();
-    std::error_code error;
-    if (state_.phase == Phase::GameOver || state_.phase == Phase::Won) {
-        std::filesystem::remove(savePath_, error);
-        return;
-    }
-
-    const std::filesystem::path path(savePath_);
-    std::filesystem::create_directories(path.parent_path(), error);
-    // Written next to the save and renamed over it, so a crash mid-write cannot leave half a file.
-    const std::filesystem::path temporary = path.string() + ".tmp";
-    {
-        std::ofstream out(temporary);
-        out.precision(std::numeric_limits<float>::max_digits10);
-        out << kSaveHeader << ' ' << kSaveVersion << '\n';
-        out << "state " << static_cast<int>(state_.phase) << '\n';
-        out << "level " << state_.levelIndex << '\n';
-        out << "lives " << state_.lives << '\n';
-        out << "score " << state_.score << '\n';
-        out << "paddle " << state_.player.centerX() << ' ' << static_cast<int>(state_.player.size()) << '\n';
-        out << "effects";
-        for (float seconds : state_.effectSeconds) {
-            out << ' ' << seconds;
-        }
-        out << '\n';
-        out << "laser_cooldown " << state_.laserCooldown << '\n';
-        out << "combo " << state_.comboCount << ' ' << state_.comboSeconds << '\n';
-        out << "balls " << state_.balls.size() << '\n';
-        for (const Ball& ball : state_.balls) {
-            out << ball.x << ' ' << ball.y << ' ' << ball.dx << ' ' << ball.dy << ' ' << ball.stuck << ' '
-                << ball.stuckOffset << '\n';
-        }
-        out << "bricks " << state_.bricks.size() << '\n';
-        for (const Brick& brick : state_.bricks) {
-            out << brick.x << ' ' << brick.y << ' ' << static_cast<int>(brick.type) << ' ' << brick.variant << ' '
-                << brick.hitsLeft << '\n';
-        }
-        out << "powerups " << state_.powerUps.size() << '\n';
-        for (const PowerUp& powerUp : state_.powerUps) {
-            out << powerUp.x << ' ' << powerUp.y << ' ' << powerUp.speed << ' ' << static_cast<int>(powerUp.kind)
-                << '\n';
-        }
-        out << "lasers " << state_.lasers.size() << '\n';
-        for (const Laser& laser : state_.lasers) {
-            out << laser.x << ' ' << laser.y << '\n';
-        }
-        if (!out.flush()) {
-            out.close();
-            std::filesystem::remove(temporary, error);
-            return;
-        }
-    }
-    std::filesystem::rename(temporary, path, error);
+    saveFile_.saveBestScore(bestScore_);
+    saveFile_.save(state_);
 }
 
 bool Game::load() {
-    if (savePath_.empty()) {
+    std::optional<GameState> saved = saveFile_.load();
+    if (!saved) {
         return false;
     }
-    std::ifstream in(savePath_);
-    if (!in) {
-        return false;
-    }
-
-    // Each line starts with a name; a different one than expected fails the stream.
-    auto expect = [&in](const char* name) {
-        std::string word;
-        if (in >> word && word != name) {
-            in.setstate(std::ios::failbit);
-        }
-        return static_cast<bool>(in);
-    };
-    auto count = [&](const char* name) {
-        size_t n = 0;
-        if (expect(name) && !(in >> n && n <= 10000)) {
-            in.setstate(std::ios::failbit);
-        }
-        return in ? n : 0;
-    };
-
-    int version = 0;
-    if (!(expect(kSaveHeader) && in >> version) || version != kSaveVersion) {
-        return false;
-    }
-    int state = 0;
-    int level = 0;
-    int lives = 0;
-    int score = 0;
-    float paddleX = 0.0f;
-    int paddleSize = 0;
-    std::array<float, kEffectCount> effects{};
-    float laserCooldown = 0.0f;
-    int combo = 0;
-    float comboSeconds = 0.0f;
-    expect("state") && in >> state;
-    expect("level") && in >> level;
-    expect("lives") && in >> lives;
-    expect("score") && in >> score;
-    expect("paddle") && in >> paddleX >> paddleSize;
-    if (expect("effects")) {
-        for (float& seconds : effects) {
-            in >> seconds;
-        }
-    }
-    expect("laser_cooldown") && in >> laserCooldown;
-    expect("combo") && in >> combo >> comboSeconds;
-
-    std::vector<Ball> balls(count("balls"));
-    for (Ball& ball : balls) {
-        in >> ball.x >> ball.y >> ball.dx >> ball.dy >> ball.stuck >> ball.stuckOffset;
-    }
-    std::vector<Brick> bricks(count("bricks"));
-    for (Brick& brick : bricks) {
-        int type = 0;
-        in >> brick.x >> brick.y >> type >> brick.variant >> brick.hitsLeft;
-        if (!in || type < 0 || type >= kBrickTypeCount) {
-            in.setstate(std::ios::failbit);
-            break;
-        }
-        brick.type = static_cast<BrickType>(type);
-        brick.hitSeconds = -1.0f;
-        if (brick.variant < 0 || brick.variant >= brickVariants(brick.type) || brick.hitsLeft < 1 ||
-            brick.hitsLeft > brickMaxHits(brick.type)) {
-            in.setstate(std::ios::failbit);
-            break;
-        }
-    }
-    std::vector<PowerUp> powerUps(count("powerups"));
-    for (PowerUp& powerUp : powerUps) {
-        int kind = 0;
-        in >> powerUp.x >> powerUp.y >> powerUp.speed >> kind;
-        if (!in || kind < 0 || kind >= kPowerUpKindCount) {
-            in.setstate(std::ios::failbit);
-            break;
-        }
-        powerUp.kind = static_cast<PowerUpKind>(kind);
-    }
-    std::vector<Laser> lasers(count("lasers"));
-    for (Laser& laser : lasers) {
-        in >> laser.x >> laser.y;
-    }
-
-    const auto restored = static_cast<Phase>(state);
-    const bool resumable = restored == Phase::Ready || restored == Phase::Playing || restored == Phase::Paused ||
-                           restored == Phase::LifeLost || restored == Phase::LevelComplete;
-    if (!in || !resumable || level < 0 || level >= static_cast<int>(levels().size()) || lives < 1 || combo < 0 ||
-        paddleSize < 0 || paddleSize > static_cast<int>(PaddleSize::Wide) ||
-        (balls.empty() && restored != Phase::LevelComplete)) {
-        return false;
-    }
-
-    state_.levelIndex = level;
-    state_.lives = lives;
-    state_.score = score;
+    state_ = std::move(*saved);
     bestScore_ = std::max(bestScore_, state_.score);
     newBest_ = state_.score > 0 && state_.score == bestScore_;
-    state_.player.restore(paddleX, static_cast<PaddleSize>(paddleSize));
-    state_.effectSeconds = effects;
-    state_.laserCooldown = laserCooldown;
-    state_.comboCount = combo;
-    state_.comboSeconds = comboSeconds;
-    state_.balls = std::move(balls);
-    state_.bricks = std::move(bricks);
-    state_.powerUps = std::move(powerUps);
-    state_.lasers = std::move(lasers);
     rememberPositions();
     floatingTexts_.clear();
     oneShots_.clear();
@@ -375,7 +209,7 @@ bool Game::load() {
     pendingSeconds_ = 0.0;
 
     // A game left mid-play comes back paused, so it waits for the player.
-    switch (restored) {
+    switch (state_.phase) {
         case Phase::Ready:
             showMessage(Phase::Ready, kStartMessage);
             break;
@@ -390,39 +224,6 @@ bool Game::load() {
             break;
     }
     return true;
-}
-
-// The best score file holds just the number.
-void Game::loadBestScore() {
-    if (bestScorePath_.empty()) {
-        return;
-    }
-    std::ifstream in(bestScorePath_);
-    int best = 0;
-    if (in >> best && best > 0) {
-        bestScore_ = best;
-    }
-}
-
-void Game::saveBestScore() const {
-    if (bestScorePath_.empty() || bestScore_ <= 0) {
-        return;
-    }
-    const std::filesystem::path path(bestScorePath_);
-    std::error_code error;
-    std::filesystem::create_directories(path.parent_path(), error);
-    // Written next to the file and renamed over it, like the save.
-    const std::filesystem::path temporary = path.string() + ".tmp";
-    {
-        std::ofstream out(temporary);
-        out << bestScore_ << '\n';
-        if (!out.flush()) {
-            out.close();
-            std::filesystem::remove(temporary, error);
-            return;
-        }
-    }
-    std::filesystem::rename(temporary, path, error);
 }
 
 void Game::newGame() {
@@ -698,7 +499,7 @@ void Game::step(int moveDirection) {
                 } else {
                     showMessage(Phase::Won, "WIN!");
                     bestScore_ = std::max(bestScore_, state_.score);
-                    saveBestScore();
+                    saveFile_.saveBestScore(bestScore_);
                 }
             }
             break;
@@ -1068,7 +869,7 @@ void Game::loseLife() {
         showMessage(Phase::GameOver, "GAME OVER");
         playSound(Sound::GameOver);
         bestScore_ = std::max(bestScore_, state_.score);
-        saveBestScore();
+        saveFile_.saveBestScore(bestScore_);
     }
 }
 

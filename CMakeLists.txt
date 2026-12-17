@@ -63,6 +63,7 @@ add_executable(brake_the_bricks
     src/PowerUp.cpp
     src/Random.cpp
     src/Renderer.cpp
+    src/SaveFile.cpp
 )
 target_include_directories(brake_the_bricks PRIVATE src third_party)
 target_link_libraries(brake_the_bricks PRIVATE OpenGL::GL glfw btb_audio_backend)

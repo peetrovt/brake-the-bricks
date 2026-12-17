@@ -5,6 +5,7 @@
 #include "GameConstants.h"
 #include "GameState.h"
 #include "Renderer.h"
+#include "SaveFile.h"
 
 #include <array>
 #include <memory>
@@ -85,8 +86,6 @@ private:
 
     // Returns false, leaving the game as it was, if the file is missing or not a valid save.
     bool load();
-    void loadBestScore();
-    void saveBestScore() const;
 
     // Back to the first level with no score, waiting for Enter.
     void newGame();
@@ -187,8 +186,7 @@ private:
     float shakeY_ = 0.0f;
     int trailSteps_ = 0;
 
-    std::string savePath_;
-    std::string bestScorePath_;  // empty when saving is off
+    SaveFile saveFile_;
     std::string message_;
     bool helpVisible_ = false;
     Menu menu_ = Menu::None;  // freezes the game like the help does
