@@ -27,10 +27,6 @@ constexpr float kMultiballSpread = 0.4f;  // radians between the split balls
 constexpr size_t kMaxBalls = 24;
 constexpr float kSlowFactor = 0.65f;
 
-constexpr float kLaserSpeed = 1500.0f;
-// The hitbox: the bright core of the 16x64 laser_shot sprite, whose ends fade out.
-constexpr float kLaserWidth = 6.0f;
-constexpr float kLaserHeight = 48.0f;
 constexpr float kLaserCooldown = 0.2f;
 
 constexpr float kFloatingTextSeconds = 1.2f;
@@ -38,9 +34,8 @@ constexpr float kFloatingTextSeconds = 1.2f;
 // Keeps a long stall (window dragged, debugger) from replaying seconds of game at once.
 constexpr int kMaxStepsPerUpdate = 60;
 
-// In Effect order: how long each lasts, and the power-up whose icon shows it in the HUD.
-constexpr std::array<float, 3> kEffectSeconds = {12.0f, 12.0f, 10.0f};
-constexpr std::array<PowerUpKind, 3> kEffectIcons = {PowerUpKind::Fireball, PowerUpKind::Laser, PowerUpKind::Slow};
+// In Effect order: the power-up whose icon shows it in the HUD.
+constexpr std::array<PowerUpKind, kEffectCount> kEffectIcons = {PowerUpKind::Fireball, PowerUpKind::Laser, PowerUpKind::Slow};
 
 // Extra points for a gold brick, on top of the usual 10.
 constexpr int kGoldBonus = 50;
@@ -193,10 +188,10 @@ Game::Game(const std::string& dataDir, std::string savePath) : savePath_(std::mo
     mixer_.loop(sounds_[static_cast<int>(Sound::AmbientLoop)], kMusicVolume);
 
     startLevel();
-    showMessage(State::Ready, kStartMessage);
+    showMessage(Phase::Ready, kStartMessage);
     // The member, not the image loader above. A saved game still waiting for its first launch has nothing to lose,
     // so it starts without asking.
-    if (this->load() && state_ != State::Ready) {
+    if (this->load() && state_.phase != Phase::Ready) {
         openMenu(Menu::Start);
     }
 }
@@ -209,7 +204,7 @@ void Game::save() const {
     }
     saveBestScore();
     std::error_code error;
-    if (state_ == State::GameOver || state_ == State::Won) {
+    if (state_.phase == Phase::GameOver || state_.phase == Phase::Won) {
         std::filesystem::remove(savePath_, error);
         return;
     }
@@ -222,35 +217,35 @@ void Game::save() const {
         std::ofstream out(temporary);
         out.precision(std::numeric_limits<float>::max_digits10);
         out << kSaveHeader << ' ' << kSaveVersion << '\n';
-        out << "state " << static_cast<int>(state_) << '\n';
-        out << "level " << levelIndex_ << '\n';
-        out << "lives " << lives_ << '\n';
-        out << "score " << score_ << '\n';
-        out << "paddle " << player_.centerX() << ' ' << static_cast<int>(player_.size()) << '\n';
+        out << "state " << static_cast<int>(state_.phase) << '\n';
+        out << "level " << state_.levelIndex << '\n';
+        out << "lives " << state_.lives << '\n';
+        out << "score " << state_.score << '\n';
+        out << "paddle " << state_.player.centerX() << ' ' << static_cast<int>(state_.player.size()) << '\n';
         out << "effects";
-        for (float seconds : effectSeconds_) {
+        for (float seconds : state_.effectSeconds) {
             out << ' ' << seconds;
         }
         out << '\n';
-        out << "laser_cooldown " << laserCooldown_ << '\n';
-        out << "combo " << comboCount_ << ' ' << comboSeconds_ << '\n';
-        out << "balls " << balls_.size() << '\n';
-        for (const Ball& ball : balls_) {
+        out << "laser_cooldown " << state_.laserCooldown << '\n';
+        out << "combo " << state_.comboCount << ' ' << state_.comboSeconds << '\n';
+        out << "balls " << state_.balls.size() << '\n';
+        for (const Ball& ball : state_.balls) {
             out << ball.x << ' ' << ball.y << ' ' << ball.dx << ' ' << ball.dy << ' ' << ball.stuck << ' '
                 << ball.stuckOffset << '\n';
         }
-        out << "bricks " << bricks_.size() << '\n';
-        for (const Brick& brick : bricks_) {
+        out << "bricks " << state_.bricks.size() << '\n';
+        for (const Brick& brick : state_.bricks) {
             out << brick.x << ' ' << brick.y << ' ' << static_cast<int>(brick.type) << ' ' << brick.variant << ' '
                 << brick.hitsLeft << '\n';
         }
-        out << "powerups " << powerUps_.size() << '\n';
-        for (const PowerUp& powerUp : powerUps_) {
+        out << "powerups " << state_.powerUps.size() << '\n';
+        for (const PowerUp& powerUp : state_.powerUps) {
             out << powerUp.x << ' ' << powerUp.y << ' ' << powerUp.speed << ' ' << static_cast<int>(powerUp.kind)
                 << '\n';
         }
-        out << "lasers " << lasers_.size() << '\n';
-        for (const Laser& laser : lasers_) {
+        out << "lasers " << state_.lasers.size() << '\n';
+        for (const Laser& laser : state_.lasers) {
             out << laser.x << ' ' << laser.y << '\n';
         }
         if (!out.flush()) {
@@ -349,29 +344,29 @@ bool Game::load() {
         in >> laser.x >> laser.y;
     }
 
-    const auto restored = static_cast<State>(state);
-    const bool resumable = restored == State::Ready || restored == State::Playing || restored == State::Paused ||
-                           restored == State::LifeLost || restored == State::LevelComplete;
+    const auto restored = static_cast<Phase>(state);
+    const bool resumable = restored == Phase::Ready || restored == Phase::Playing || restored == Phase::Paused ||
+                           restored == Phase::LifeLost || restored == Phase::LevelComplete;
     if (!in || !resumable || level < 0 || level >= static_cast<int>(levels().size()) || lives < 1 || combo < 0 ||
         paddleSize < 0 || paddleSize > static_cast<int>(PaddleSize::Wide) ||
-        (balls.empty() && restored != State::LevelComplete)) {
+        (balls.empty() && restored != Phase::LevelComplete)) {
         return false;
     }
 
-    levelIndex_ = level;
-    lives_ = lives;
-    score_ = score;
-    bestScore_ = std::max(bestScore_, score_);
-    newBest_ = score_ > 0 && score_ == bestScore_;
-    player_.restore(paddleX, static_cast<PaddleSize>(paddleSize));
-    effectSeconds_ = effects;
-    laserCooldown_ = laserCooldown;
-    comboCount_ = combo;
-    comboSeconds_ = comboSeconds;
-    balls_ = std::move(balls);
-    bricks_ = std::move(bricks);
-    powerUps_ = std::move(powerUps);
-    lasers_ = std::move(lasers);
+    state_.levelIndex = level;
+    state_.lives = lives;
+    state_.score = score;
+    bestScore_ = std::max(bestScore_, state_.score);
+    newBest_ = state_.score > 0 && state_.score == bestScore_;
+    state_.player.restore(paddleX, static_cast<PaddleSize>(paddleSize));
+    state_.effectSeconds = effects;
+    state_.laserCooldown = laserCooldown;
+    state_.comboCount = combo;
+    state_.comboSeconds = comboSeconds;
+    state_.balls = std::move(balls);
+    state_.bricks = std::move(bricks);
+    state_.powerUps = std::move(powerUps);
+    state_.lasers = std::move(lasers);
     rememberPositions();
     floatingTexts_.clear();
     oneShots_.clear();
@@ -381,17 +376,17 @@ bool Game::load() {
 
     // A game left mid-play comes back paused, so it waits for the player.
     switch (restored) {
-        case State::Ready:
-            showMessage(State::Ready, kStartMessage);
+        case Phase::Ready:
+            showMessage(Phase::Ready, kStartMessage);
             break;
-        case State::LifeLost:
-            showMessage(State::LifeLost, "");
+        case Phase::LifeLost:
+            showMessage(Phase::LifeLost, "");
             break;
-        case State::LevelComplete:
-            showMessage(State::LevelComplete, "Level " + std::to_string(levelIndex_ + 1));
+        case Phase::LevelComplete:
+            showMessage(Phase::LevelComplete, "Level " + std::to_string(state_.levelIndex + 1));
             break;
         default:
-            showMessage(State::Paused, "PAUSE");
+            showMessage(Phase::Paused, "PAUSE");
             break;
     }
     return true;
@@ -431,16 +426,16 @@ void Game::saveBestScore() const {
 }
 
 void Game::newGame() {
-    levelIndex_ = 0;
-    score_ = 0;
+    state_.levelIndex = 0;
+    state_.score = 0;
     newBest_ = false;
-    lives_ = kPlayerDefaultLives;
+    state_.lives = kPlayerDefaultLives;
     startLevel();
-    showMessage(State::Ready, kStartMessage);
+    showMessage(Phase::Ready, kStartMessage);
 }
 
 void Game::startLevel() {
-    bricks_ = buildLevel(levelIndex_);
+    state_.bricks = buildLevel(state_.levelIndex);
     oneShots_.clear();
     trail_.clear();
     paddleGlowSeconds_ = -1.0f;
@@ -449,28 +444,28 @@ void Game::startLevel() {
 }
 
 void Game::resetPaddleAndBall() {
-    powerUps_.clear();
-    lasers_.clear();
+    state_.powerUps.clear();
+    state_.lasers.clear();
     floatingTexts_.clear();
-    effectSeconds_.fill(0.0f);
-    comboCount_ = 0;
-    comboSeconds_ = 0.0f;
-    player_.reset();
-    balls_.assign(1, Ball{});
-    followPaddle(balls_.front(), player_);
+    state_.effectSeconds.fill(0.0f);
+    state_.comboCount = 0;
+    state_.comboSeconds = 0.0f;
+    state_.player.reset();
+    state_.balls.assign(1, Ball{});
+    followPaddle(state_.balls.front(), state_.player);
     rememberPositions();
 }
 
 void Game::rememberPositions() {
-    previousPaddleX_ = player_.centerX();
-    for (Ball& ball : balls_) {
+    state_.previousPaddleX = state_.player.centerX();
+    for (Ball& ball : state_.balls) {
         ball.previousX = ball.x;
         ball.previousY = ball.y;
     }
 }
 
-void Game::showMessage(State state, const std::string& message) {
-    state_ = state;
+void Game::showMessage(Phase phase, const std::string& message) {
+    state_.phase = phase;
     message_ = message;
     bannerSeconds_ = 0.0f;
 }
@@ -485,17 +480,17 @@ void Game::playVariant(Sound first, float x, float volume) {
 }
 
 void Game::launch() {
-    state_ = State::Playing;
+    state_.phase = Phase::Playing;
     if (releaseStuckBalls()) {
-        playSound(Sound::BallLaunch, player_.centerX());
+        playSound(Sound::BallLaunch, state_.player.centerX());
     }
 }
 
 void Game::pause() {
-    if (state_ != State::Playing) {
+    if (state_.phase != Phase::Playing) {
         return;
     }
-    showMessage(State::Paused, "PAUSE");
+    showMessage(Phase::Paused, "PAUSE");
     playSound(Sound::UiPause);
     save();
 }
@@ -539,8 +534,8 @@ void Game::chooseFromMenu() {
         quitRequested_ = menuChoice_ == 1;
     } else if (menuChoice_ == 1) {
         newGame();
-    } else if (state_ == State::Paused) {
-        state_ = State::Playing;  // choosing to continue is enough, without another Enter to unpause
+    } else if (state_.phase == Phase::Paused) {
+        state_.phase = Phase::Playing;  // choosing to continue is enough, without another Enter to unpause
     }
 }
 
@@ -574,36 +569,36 @@ void Game::onKeyPress(int key) {
     switch (key) {
         case GLFW_KEY_ENTER:
         case GLFW_KEY_KP_ENTER:
-            switch (state_) {
-                case State::Ready:
+            switch (state_.phase) {
+                case Phase::Ready:
                     playSound(Sound::UiStoneDoor);
                     launch();
                     break;
-                case State::LifeLost:
+                case Phase::LifeLost:
                     launch();
                     break;
-                case State::Paused:
-                    state_ = State::Playing;
+                case Phase::Paused:
+                    state_.phase = Phase::Playing;
                     playSound(Sound::UiPause);
                     break;
-                case State::Playing:
+                case Phase::Playing:
                     pause();
                     break;
-                case State::GameOver:
+                case Phase::GameOver:
                     // Like the original, a new game continues from the level that was lost.
-                    score_ = 0;
+                    state_.score = 0;
                     newBest_ = false;
-                    lives_ = kPlayerDefaultLives;
+                    state_.lives = kPlayerDefaultLives;
                     startLevel();
                     playSound(Sound::UiStoneDoor);
                     launch();
                     break;
-                case State::Won:
+                case Phase::Won:
                     newGame();
                     playSound(Sound::UiStoneDoor);
                     launch();
                     break;
-                case State::LevelComplete:
+                case Phase::LevelComplete:
                     startLevel();
                     playSound(Sound::UiStoneDoor);
                     launch();
@@ -612,35 +607,35 @@ void Game::onKeyPress(int key) {
             break;
 
         case GLFW_KEY_SPACE:
-            if (state_ == State::Ready || state_ == State::LifeLost) {
+            if (state_.phase == Phase::Ready || state_.phase == Phase::LifeLost) {
                 launch();
-            } else if (state_ == State::Playing) {
+            } else if (state_.phase == Phase::Playing) {
                 fire();
             }
             break;
 
         // Debug keys.
         case GLFW_KEY_Q:
-            bricks_.erase(std::remove_if(bricks_.begin(), bricks_.end(), [](const Brick& b) { return !b.unbreakable(); }),
-                          bricks_.end());
+            state_.bricks.erase(std::remove_if(state_.bricks.begin(), state_.bricks.end(), [](const Brick& b) { return !b.unbreakable(); }),
+                          state_.bricks.end());
             break;
         case GLFW_KEY_W:
-            player_.shrink();
+            state_.player.shrink();
             break;
         case GLFW_KEY_E:
-            player_.grow();
+            state_.player.grow();
             break;
         case GLFW_KEY_R:
-            powerUps_.push_back(PowerUp::makeRandom(player_.centerX(), Player::kTop - 400.0f));
-            playSound(Sound::PowerUpSpawn, player_.centerX());
+            state_.powerUps.push_back(PowerUp::makeRandom(state_.player.centerX(), Player::kTop - 400.0f));
+            playSound(Sound::PowerUpSpawn, state_.player.centerX());
             break;
         default:
             // 1, 2, 3... drop each power-up kind in turn.
             if (key >= GLFW_KEY_1 && key < GLFW_KEY_1 + kPowerUpKindCount) {
                 const int kind = key - GLFW_KEY_1;
-                powerUps_.push_back(
-                    PowerUp::make(player_.centerX(), Player::kTop - 400.0f, static_cast<PowerUpKind>(kind)));
-                playSound(Sound::PowerUpSpawn, player_.centerX());
+                state_.powerUps.push_back(
+                    PowerUp::make(state_.player.centerX(), Player::kTop - 400.0f, static_cast<PowerUpKind>(kind)));
+                playSound(Sound::PowerUpSpawn, state_.player.centerX());
             }
             break;
     }
@@ -663,8 +658,8 @@ void Game::update(double seconds, int moveDirection) {
     if (steps == kMaxStepsPerUpdate) {
         pendingSeconds_ = 0.0;
     }
-    if (score_ > bestScore_) {
-        bestScore_ = score_;
+    if (state_.score > bestScore_) {
+        bestScore_ = state_.score;
         newBest_ = true;
     }
 }
@@ -672,18 +667,18 @@ void Game::update(double seconds, int moveDirection) {
 void Game::step(int moveDirection) {
     const float seconds = static_cast<float>(kStepSeconds);
     rememberPositions();
-    switch (state_) {
-        case State::Ready:
-        case State::LifeLost:
-            player_.move(moveDirection, seconds);
-            for (Ball& ball : balls_) {
-                followPaddle(ball, player_);
+    switch (state_.phase) {
+        case Phase::Ready:
+        case Phase::LifeLost:
+            state_.player.move(moveDirection, seconds);
+            for (Ball& ball : state_.balls) {
+                followPaddle(ball, state_.player);
             }
             break;
-        case State::Playing:
-            player_.move(moveDirection, seconds);
+        case Phase::Playing:
+            state_.player.move(moveDirection, seconds);
             moveBalls(seconds);
-            if (balls_.empty()) {
+            if (state_.balls.empty()) {
                 loseLife();
                 return;
             }
@@ -697,12 +692,12 @@ void Game::step(int moveDirection) {
             }
             if (levelCleared()) {
                 playSound(Sound::LevelComplete);
-                if (levelIndex_ < static_cast<int>(levels().size()) - 1) {
-                    ++levelIndex_;
-                    showMessage(State::LevelComplete, "Level " + std::to_string(levelIndex_ + 1));
+                if (state_.levelIndex < static_cast<int>(levels().size()) - 1) {
+                    ++state_.levelIndex;
+                    showMessage(Phase::LevelComplete, "Level " + std::to_string(state_.levelIndex + 1));
                 } else {
-                    showMessage(State::Won, "WIN!");
-                    bestScore_ = std::max(bestScore_, score_);
+                    showMessage(Phase::Won, "WIN!");
+                    bestScore_ = std::max(bestScore_, state_.score);
                     saveBestScore();
                 }
             }
@@ -714,14 +709,14 @@ void Game::step(int moveDirection) {
 
 void Game::moveBalls(float seconds) {
     const float distance = ballSpeed() * seconds;
-    const Rect paddle = player_.rect();
+    const Rect paddle = state_.player.rect();
     const float r = Ball::kRadius;
     const bool leaveTrail = ++trailSteps_ % kStepsPerTrailParticle == 0;
 
-    for (auto it = balls_.begin(); it != balls_.end();) {
+    for (auto it = state_.balls.begin(); it != state_.balls.end();) {
         Ball& ball = *it;
         if (ball.stuck) {
-            followPaddle(ball, player_);
+            followPaddle(ball, state_.player);
             ++it;
             continue;
         }
@@ -752,13 +747,13 @@ void Game::moveBalls(float seconds) {
         }
 
         if (ball.dy > 0.0f && paddle.intersectsCircle(ball.x, ball.y, r)) {
-            const float offset = ball.x - player_.centerX();
+            const float offset = ball.x - state_.player.centerX();
             if (ball.y < paddle.y + paddle.h * 0.5f) {
                 ball.y = paddle.y - r;
                 paddleGlowSeconds_ = 0.0f;
                 spawn(*impactSpark_, ball.x, paddle.y);
                 playSound(Sound::PaddleHit, ball.x);
-                aimFromPaddle(ball, offset, player_);
+                aimFromPaddle(ball, offset, state_.player);
             } else {
                 // Caught by the end of the paddle, too low to bounce up: knock it sideways.
                 ball.dx = std::copysign(std::abs(ball.dx), offset);
@@ -766,23 +761,23 @@ void Game::moveBalls(float seconds) {
         }
 
         // A fireball smashes every breakable brick it touches; otherwise the ball bounces off one brick per step.
-        for (size_t i = 0; i < bricks_.size();) {
-            if (!bricks_[i].rect().intersectsCircle(ball.x, ball.y, r)) {
+        for (size_t i = 0; i < state_.bricks.size();) {
+            if (!state_.bricks[i].rect().intersectsCircle(ball.x, ball.y, r)) {
                 ++i;
                 continue;
             }
-            if (active(Effect::Fireball) && !bricks_[i].unbreakable()) {
+            if (state_.active(Effect::Fireball) && !state_.bricks[i].unbreakable()) {
                 hitBrick(i, true, ball.x, ball.y);
                 continue;
             }
-            ball.bounceOff(bricks_[i].rect());
+            ball.bounceOff(state_.bricks[i].rect());
             hitBrick(i, false, ball.x, ball.y);
             break;
         }
 
         if (ball.y - r > kFieldHeight) {
             spawn(*ballLost_, ball.x, kBallLostY);
-            it = balls_.erase(it);
+            it = state_.balls.erase(it);
         } else {
             ++it;
         }
@@ -790,7 +785,7 @@ void Game::moveBalls(float seconds) {
 }
 
 bool Game::hitBrick(size_t index, bool smash, float fromX, float fromY) {
-    Brick& brick = bricks_[index];
+    Brick& brick = state_.bricks[index];
     const Rect rect = brick.rect();
     const float hitX = std::clamp(fromX, rect.x, rect.x + rect.w);
     const float hitY = std::clamp(fromY, rect.y, rect.y + rect.h);
@@ -802,7 +797,7 @@ bool Game::hitBrick(size_t index, bool smash, float fromX, float fromY) {
         return false;
     }
     if (!brick.hit(smash)) {
-        score_ += 5;
+        state_.score += 5;
         brick.hitSeconds = 0.0f;
         // The dust sprite billows upwards: turn that side away from the brick.
         spawn(*impactDust_, hitX, hitY, std::atan2(fromY - hitY, fromX - hitX) + kPi * 0.5f);
@@ -813,12 +808,12 @@ bool Game::hitBrick(size_t index, bool smash, float fromX, float fromY) {
     const BrickType type = brick.type;
     const float x = brick.centerX();
     const float y = brick.centerY();
-    bricks_.erase(bricks_.begin() + static_cast<std::ptrdiff_t>(index));
+    state_.bricks.erase(state_.bricks.begin() + static_cast<std::ptrdiff_t>(index));
 
-    comboCount_ = comboSeconds_ > 0.0f ? comboCount_ + 1 : 1;
-    comboSeconds_ = kComboSeconds;
-    const int multiplier = 1 + comboCount_ / kComboBricks;
-    if (comboCount_ % kComboBricks == 0) {
+    state_.comboCount = state_.comboSeconds > 0.0f ? state_.comboCount + 1 : 1;
+    state_.comboSeconds = kComboSeconds;
+    const int multiplier = 1 + state_.comboCount / kComboBricks;
+    if (state_.comboCount % kComboBricks == 0) {
         playSound(Sound::Combo, x);
         // Only the latest multiplier is shown: fast combos would pile their labels on top of each other.
         floatingTexts_.erase(std::remove_if(floatingTexts_.begin(), floatingTexts_.end(),
@@ -827,7 +822,7 @@ bool Game::hitBrick(size_t index, bool smash, float fromX, float fromY) {
         floatingTexts_.push_back({"COMBO \xD7" + std::to_string(multiplier), x, y, 0.0f, true});
     }
 
-    score_ += (type == BrickType::Gold ? 10 + kGoldBonus : 10) * multiplier;
+    state_.score += (type == BrickType::Gold ? 10 + kGoldBonus : 10) * multiplier;
     spawn(*shatterAnimations_[static_cast<int>(type)], x, y);
     playVariant(Sound::BrickBreak1, x);
     if (type == BrickType::Gold) {
@@ -836,7 +831,7 @@ bool Game::hitBrick(size_t index, bool smash, float fromX, float fromY) {
     }
     shakeScreen(type == BrickType::Gold ? kShakeGold : kShakeBrick);
     if (type == BrickType::Jade) {
-        powerUps_.push_back(PowerUp::makeRandom(x, y));
+        state_.powerUps.push_back(PowerUp::makeRandom(x, y));
         playSound(Sound::PowerUpSpawn, x);
     }
     return true;
@@ -877,7 +872,7 @@ void Game::updateVisuals(float seconds) {
                                    [](const OneShot& shot) { return shot.animation->finished(shot.age); }),
                     oneShots_.end());
 
-    for (Brick& brick : bricks_) {
+    for (Brick& brick : state_.bricks) {
         if (brick.hitSeconds >= 0.0f) {
             brick.hitSeconds += seconds;
             if ((brick.unbreakable() ? obsidianClang_ : hitFlash_)->finished(brick.hitSeconds)) {
@@ -887,7 +882,7 @@ void Game::updateVisuals(float seconds) {
     }
     if (paddleGlowSeconds_ >= 0.0f) {
         paddleGlowSeconds_ += seconds;
-        if (paddleGlow_[static_cast<int>(player_.size())]->finished(paddleGlowSeconds_)) {
+        if (paddleGlow_[static_cast<int>(state_.player.size())]->finished(paddleGlowSeconds_)) {
             paddleGlowSeconds_ = -1.0f;
         }
     }
@@ -926,7 +921,7 @@ void Game::updateVisuals(float seconds) {
 
     bannerSeconds_ += seconds;
     sparkleTimer_ -= seconds;
-    if ((state_ == State::LevelComplete || state_ == State::Won) && bannerSeconds_ < kSparkleSeconds &&
+    if ((state_.phase == Phase::LevelComplete || state_.phase == Phase::Won) && bannerSeconds_ < kSparkleSeconds &&
         sparkleTimer_ <= 0.0f) {
         sparkleTimer_ = kSparkleInterval;
         spawn(*sparkleBurst_, randomFloat(kWallLeft + 128.0f, kWallRight - 128.0f), randomFloat(kCeiling + 128.0f, 900.0f),
@@ -940,32 +935,32 @@ void Game::updateVisuals(float seconds) {
 }
 
 void Game::moveLasers(float seconds) {
-    for (auto it = lasers_.begin(); it != lasers_.end();) {
-        it->y -= kLaserSpeed * seconds;
-        const Rect bolt{it->x - kLaserWidth * 0.5f, it->y, kLaserWidth, kLaserHeight};
+    for (auto it = state_.lasers.begin(); it != state_.lasers.end();) {
+        it->y -= Laser::kSpeed * seconds;
+        const Rect bolt{it->x - Laser::kWidth * 0.5f, it->y, Laser::kWidth, Laser::kHeight};
         bool gone = bolt.y + bolt.h < kCeiling;
-        for (size_t i = 0; i < bricks_.size() && !gone; ++i) {
-            if (bolt.intersects(bricks_[i].rect())) {
-                const Rect rect = bricks_[i].rect();
+        for (size_t i = 0; i < state_.bricks.size() && !gone; ++i) {
+            if (bolt.intersects(state_.bricks[i].rect())) {
+                const Rect rect = state_.bricks[i].rect();
                 hitBrick(i, false, it->x, rect.y + rect.h + 1.0f);  // obsidian bricks just absorb the bolt
                 gone = true;
             }
         }
-        it = gone ? lasers_.erase(it) : it + 1;
+        it = gone ? state_.lasers.erase(it) : it + 1;
     }
 }
 
 void Game::movePowerUps(float seconds) {
-    const Rect paddle = player_.rect();
-    for (size_t i = 0; i < powerUps_.size();) {
-        PowerUp& powerUp = powerUps_[i];
+    const Rect paddle = state_.player.rect();
+    for (size_t i = 0; i < state_.powerUps.size();) {
+        PowerUp& powerUp = state_.powerUps[i];
         powerUp.y += powerUp.speed * seconds;
         if (paddle.intersectsCircle(powerUp.x, powerUp.y, PowerUp::kRadius)) {
             const PowerUp caught = powerUp;
-            powerUps_.erase(powerUps_.begin() + static_cast<std::ptrdiff_t>(i));
+            state_.powerUps.erase(state_.powerUps.begin() + static_cast<std::ptrdiff_t>(i));
             applyPowerUp(caught);
         } else if (powerUp.y - PowerUp::kRadius > kFieldHeight) {
-            powerUps_.erase(powerUps_.begin() + static_cast<std::ptrdiff_t>(i));
+            state_.powerUps.erase(state_.powerUps.begin() + static_cast<std::ptrdiff_t>(i));
         } else {
             ++i;
         }
@@ -974,14 +969,14 @@ void Game::movePowerUps(float seconds) {
 
 void Game::updateEffects(float seconds) {
     for (int effect = 0; effect < kEffectCount; ++effect) {
-        effectSeconds_[effect] = std::max(0.0f, effectSeconds_[effect] - seconds);
+        state_.effectSeconds[effect] = std::max(0.0f, state_.effectSeconds[effect] - seconds);
     }
-    laserCooldown_ = std::max(0.0f, laserCooldown_ - seconds);
-    comboSeconds_ = std::max(0.0f, comboSeconds_ - seconds);
+    state_.laserCooldown = std::max(0.0f, state_.laserCooldown - seconds);
+    state_.comboSeconds = std::max(0.0f, state_.comboSeconds - seconds);
 }
 
 void Game::applyPowerUp(const PowerUp& powerUp) {
-    score_ += 10;
+    state_.score += 10;
     // Labels of power-ups caught close together stack upwards instead of overlapping.
     const auto recent = std::count_if(floatingTexts_.begin(), floatingTexts_.end(),
                                       [](const FloatingText& text) { return !text.combo && text.age < 0.4f; });
@@ -1001,13 +996,13 @@ void Game::applyPowerUp(const PowerUp& powerUp) {
 
     switch (powerUp.kind) {
         case PowerUpKind::ExtraLife:
-            ++lives_;
+            ++state_.lives;
             break;
         case PowerUpKind::Multiball: {
             std::vector<Ball> added;
-            for (const Ball& ball : balls_) {
+            for (const Ball& ball : state_.balls) {
                 for (float angle : {-kMultiballSpread, kMultiballSpread}) {
-                    if (balls_.size() + added.size() >= kMaxBalls) {
+                    if (state_.balls.size() + added.size() >= kMaxBalls) {
                         break;
                     }
                     Ball copy = ball;
@@ -1015,47 +1010,47 @@ void Game::applyPowerUp(const PowerUp& powerUp) {
                     added.push_back(copy);
                 }
             }
-            balls_.insert(balls_.end(), added.begin(), added.end());
+            state_.balls.insert(state_.balls.end(), added.begin(), added.end());
             break;
         }
         case PowerUpKind::Expand:
-            player_.grow();
+            state_.player.grow();
             break;
         case PowerUpKind::Shrink:
-            player_.shrink();
+            state_.player.shrink();
             break;
         case PowerUpKind::Laser:
-            effectSeconds_[static_cast<int>(Effect::Laser)] = kEffectSeconds[static_cast<int>(Effect::Laser)];
+            state_.effectSeconds[static_cast<int>(Effect::Laser)] = kEffectSeconds[static_cast<int>(Effect::Laser)];
             break;
         case PowerUpKind::Fireball:
-            effectSeconds_[static_cast<int>(Effect::Fireball)] = kEffectSeconds[static_cast<int>(Effect::Fireball)];
+            state_.effectSeconds[static_cast<int>(Effect::Fireball)] = kEffectSeconds[static_cast<int>(Effect::Fireball)];
             break;
         case PowerUpKind::Slow:
-            effectSeconds_[static_cast<int>(Effect::Slow)] = kEffectSeconds[static_cast<int>(Effect::Slow)];
+            state_.effectSeconds[static_cast<int>(Effect::Slow)] = kEffectSeconds[static_cast<int>(Effect::Slow)];
             break;
         case PowerUpKind::Bonus:
-            score_ += 500;
+            state_.score += 500;
             break;
     }
 }
 
 void Game::fire() {
-    if (active(Effect::Laser) && laserCooldown_ <= 0.0f) {
-        lasers_.push_back({player_.centerX(), Player::kTop - kLaserHeight});
-        laserCooldown_ = kLaserCooldown;
-        playSound(Sound::LaserShot, player_.centerX());
+    if (state_.active(Effect::Laser) && state_.laserCooldown <= 0.0f) {
+        state_.lasers.push_back({state_.player.centerX(), Player::kTop - Laser::kHeight});
+        state_.laserCooldown = kLaserCooldown;
+        playSound(Sound::LaserShot, state_.player.centerX());
     }
 }
 
 bool Game::releaseStuckBalls() {
     bool released = false;
-    for (Ball& ball : balls_) {
+    for (Ball& ball : state_.balls) {
         if (!ball.stuck) {
             continue;
         }
         ball.stuck = false;
         released = true;
-        aimFromPaddle(ball, ball.stuckOffset, player_);
+        aimFromPaddle(ball, ball.stuckOffset, state_.player);
         // Straight up would just bounce between the paddle and the ceiling.
         if (std::abs(ball.dx) < 0.17f) {
             ball.setAngle((randomInt(2) == 0 ? -1.0f : 1.0f) * randomFloat(0.26f, 0.52f));
@@ -1065,25 +1060,25 @@ bool Game::releaseStuckBalls() {
 }
 
 void Game::loseLife() {
-    if (--lives_ > 0) {
+    if (--state_.lives > 0) {
         resetPaddleAndBall();
-        showMessage(State::LifeLost, "");
+        showMessage(Phase::LifeLost, "");
         playSound(Sound::LifeLost);
     } else {
-        showMessage(State::GameOver, "GAME OVER");
+        showMessage(Phase::GameOver, "GAME OVER");
         playSound(Sound::GameOver);
-        bestScore_ = std::max(bestScore_, score_);
+        bestScore_ = std::max(bestScore_, state_.score);
         saveBestScore();
     }
 }
 
 float Game::ballSpeed() const {
-    const float speed = levels()[levelIndex_].ballSpeed;
-    return active(Effect::Slow) ? speed * kSlowFactor : speed;
+    const float speed = levels()[state_.levelIndex].ballSpeed;
+    return state_.active(Effect::Slow) ? speed * kSlowFactor : speed;
 }
 
 bool Game::levelCleared() const {
-    return std::all_of(bricks_.begin(), bricks_.end(), [](const Brick& b) { return b.unbreakable(); });
+    return std::all_of(state_.bricks.begin(), state_.bricks.end(), [](const Brick& b) { return b.unbreakable(); });
 }
 
 void Game::drawTorches() const {
@@ -1131,7 +1126,7 @@ void Game::drawBall(const Ball& ball) const {
     const float x = ball.previousX + (ball.x - ball.previousX) * t;
     const float y = ball.previousY + (ball.y - ball.previousY) * t;
     ballGlowPulse_->draw(clock_, x, y, 0.0f, gfx::Blend::Additive);
-    if (active(Effect::Fireball)) {
+    if (state_.active(Effect::Fireball)) {
         // The flame points up in the sprite; this turns it to trail behind the ball.
         ballFire_->draw(clock_, x, y, std::atan2(ball.dy, ball.dx) - kPi * 0.5f);
     } else {
@@ -1149,7 +1144,7 @@ void Game::draw() const {
     drawParticles(dustMotes_);
     drawParticles(embers_);
 
-    for (const Brick& brick : bricks_) {
+    for (const Brick& brick : state_.bricks) {
         drawBrick(brick);
     }
 
@@ -1157,19 +1152,19 @@ void Game::draw() const {
     // Otherwise a frame would show a whole step more or less than its neighbours, which looks like stutter.
     const float t = static_cast<float>(pendingSeconds_ / kStepSeconds);
     // How long ago lasers and power-ups, which move in straight lines, were where they are drawn.
-    const float behind = state_ == State::Playing ? (1.0f - t) * static_cast<float>(kStepSeconds) : 0.0f;
+    const float behind = state_.phase == Phase::Playing ? (1.0f - t) * static_cast<float>(kStepSeconds) : 0.0f;
 
-    for (const Laser& laser : lasers_) {
-        laserShot_->draw(clock_, laser.x, laser.y + kLaserSpeed * behind + kLaserHeight * 0.5f, 0.0f, gfx::Blend::Additive);
+    for (const Laser& laser : state_.lasers) {
+        laserShot_->draw(clock_, laser.x, laser.y + Laser::kSpeed * behind + Laser::kHeight * 0.5f, 0.0f, gfx::Blend::Additive);
     }
-    for (const PowerUp& powerUp : powerUps_) {
+    for (const PowerUp& powerUp : state_.powerUps) {
         powerUpAnimations_[static_cast<int>(powerUp.kind)]->draw(clock_, powerUp.x,
                                                                    powerUp.y - powerUp.speed * behind);
     }
 
-    const int paddleSize = static_cast<int>(player_.size());
-    Rect paddle = player_.rect();
-    const float paddleX = previousPaddleX_ + (player_.centerX() - previousPaddleX_) * t;
+    const int paddleSize = static_cast<int>(state_.player.size());
+    Rect paddle = state_.player.rect();
+    const float paddleX = state_.previousPaddleX + (state_.player.centerX() - state_.previousPaddleX) * t;
     paddle.x = paddleX - paddle.w * 0.5f;
     if (paddleGlowSeconds_ >= 0.0f) {
         paddleGlow_[paddleSize]->draw(paddleGlowSeconds_, paddleX, paddle.y + paddle.h * 0.5f);
@@ -1178,7 +1173,7 @@ void Game::draw() const {
     }
 
     drawParticles(trail_);
-    for (const Ball& ball : balls_) {
+    for (const Ball& ball : state_.balls) {
         drawBall(ball);
     }
     for (const OneShot& shot : oneShots_) {
@@ -1193,10 +1188,10 @@ void Game::draw() const {
                     {1.0f, 0.95f, 0.6f, 1.0f - text.age / kFloatingTextSeconds});
     }
 
-    if (state_ == State::Ready || state_ == State::LevelComplete || state_ == State::GameOver ||
-        state_ == State::Won) {
+    if (state_.phase == Phase::Ready || state_.phase == Phase::LevelComplete || state_.phase == Phase::GameOver ||
+        state_.phase == Phase::Won) {
         drawBanner(message_);
-        if ((state_ == State::GameOver || state_ == State::Won) && newBest_) {
+        if ((state_.phase == Phase::GameOver || state_.phase == Phase::Won) && newBest_) {
             // Under the banner, above the paddle.
             const std::string text = "New best score!";
             const float size = 40.0f;
@@ -1204,7 +1199,7 @@ void Game::draw() const {
             color.a = std::min(bannerSeconds_ / kBannerGrowSeconds, 1.0f);
             font_->draw(text, (kFieldWidth - font_->width(text, size)) * 0.5f, 925.0f, size, color);
         }
-    } else if (state_ != State::Playing && !message_.empty()) {
+    } else if (state_.phase != Phase::Playing && !message_.empty()) {
         drawMessage(message_);
     }
     drawHud();
@@ -1227,9 +1222,9 @@ void Game::drawMenu() const {
     const bool start = menu_ == Menu::Start;
     std::string note;
     if (start) {
-        note = "Saved game: level " + std::to_string(levelIndex_ + 1) + ", score " + std::to_string(score_) +
-               ", lives " + std::to_string(lives_);
-    } else if (state_ != State::GameOver && state_ != State::Won) {
+        note = "Saved game: level " + std::to_string(state_.levelIndex + 1) + ", score " + std::to_string(state_.score) +
+               ", lives " + std::to_string(state_.lives);
+    } else if (state_.phase != Phase::GameOver && state_.phase != Phase::Won) {
         note = "Your game will be saved.";
     }
     centred(start ? "Welcome back" : "Quit the game?", panel.y + 40.0f, 60.0f, kMessageColor);
@@ -1289,21 +1284,21 @@ void Game::drawHud() const {
     const float bestSize = 26.0f;
     const float scoreY = kPanelY + (kPanelHeight - (scoreSize + bestSize) * 1.15f) * 0.5f;
     const float scorePanel = panel(0);
-    const std::string score = "Score: " + std::to_string(score_);
+    const std::string score = "Score: " + std::to_string(state_.score);
     font_->draw(score, centred(scorePanel, font_->width(score, scoreSize)), scoreY, scoreSize, kHudColor);
     const std::string best = "Best: " + std::to_string(bestScore_);
     font_->draw(best, centred(scorePanel, font_->width(best, bestSize)), scoreY + scoreSize * 1.15f, bestSize,
                 {kHudColor.r, kHudColor.g, kHudColor.b, 0.7f});
 
     // Lives can pile up past what fits as a row of icons, so one icon and a count.
-    const std::string lives = "x " + std::to_string(lives_);
+    const std::string lives = "x " + std::to_string(state_.lives);
     const float iconGap = 12.0f;
     const float iconSize = static_cast<float>(lifeIcon_->width());
     const float livesX = centred(panel(1), iconSize + iconGap + font_->width(lives, size));
     gfx::drawImage(*lifeIcon_, {livesX, kPanelY + (kPanelHeight - iconSize) * 0.5f, iconSize, iconSize});
     font_->draw(lives, livesX + iconSize + iconGap, textY, size, kHudColor);
 
-    const std::string level = "Level " + std::to_string(levelIndex_ + 1) + "/" + std::to_string(levels().size());
+    const std::string level = "Level " + std::to_string(state_.levelIndex + 1) + "/" + std::to_string(levels().size());
     font_->draw(level, centred(panel(2), font_->width(level, size)), textY, size, kHudColor);
 
     const std::string help = "H - Help";
@@ -1315,7 +1310,7 @@ void Game::drawHud() const {
     const float iconY = 22.0f;
     right -= spacing;
     for (int effect = 0; effect < kEffectCount; ++effect) {
-        const float left = effectSeconds_[effect];
+        const float left = state_.effectSeconds[effect];
         if (left <= 0.0f) {
             continue;
         }

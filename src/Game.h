@@ -2,11 +2,8 @@
 
 #include "Animation.h"
 #include "Audio.h"
-#include "Ball.h"
-#include "Brick.h"
 #include "GameConstants.h"
-#include "Player.h"
-#include "PowerUp.h"
+#include "GameState.h"
 #include "Renderer.h"
 
 #include <array>
@@ -39,16 +36,6 @@ public:
     bool quitRequested() const { return quitRequested_; }
 
 private:
-    enum class State {
-        Ready,          // before the first launch: the ball sits on the paddle
-        Playing,
-        Paused,
-        LifeLost,       // the ball sits on the paddle until Enter
-        LevelComplete,
-        GameOver,
-        Won,
-    };
-
     // In the order of kSoundFiles in Game.cpp.
     enum class Sound {
         PaddleHit, WallBounce, BrickHit1, BrickHit2, BrickHit3, BrickBreak1, BrickBreak2, BrickBreak3, GoldBrickHit,
@@ -62,15 +49,6 @@ private:
         None,
         Start,  // continue or new game, when the program opens with a saved game
         Quit,   // resume or quit, on Esc
-    };
-
-    // Power-ups that last for a while.
-    enum class Effect { Fireball, Laser, Slow };
-    static constexpr int kEffectCount = 3;
-
-    struct Laser {
-        float x;  // centre
-        float y;  // top of the hitbox
     };
 
     // A short label that rises and fades where a power-up was caught or a combo grew.
@@ -134,13 +112,12 @@ private:
     bool releaseStuckBalls();
     void loseLife();
     void applyPowerUp(const PowerUp& powerUp);
-    void showMessage(State state, const std::string& message);
+    void showMessage(Phase phase, const std::string& message);
     // `x` is where on the field it happens, for the stereo position.
     void playSound(Sound sound, float x = kFieldWidth * 0.5f, float volume = 1.0f);
     // One of three numbered variants at random, so repeated hits do not sound mechanical.
     void playVariant(Sound first, float x, float volume = 1.0f);
 
-    bool active(Effect effect) const { return effectSeconds_[static_cast<int>(effect)] > 0.0f; }
     float ballSpeed() const;
     bool levelCleared() const;
 
@@ -192,17 +169,8 @@ private:
     std::unique_ptr<Animation> sparkleBurst_;
     std::unique_ptr<Animation> laserShot_;
 
-    Player player_;
-    float previousPaddleX_ = 0.0f;  // before the last game step
-    std::vector<Ball> balls_;
-    std::vector<Brick> bricks_;
-    std::vector<PowerUp> powerUps_;
-    std::vector<Laser> lasers_;
+    GameState state_;
     std::vector<FloatingText> floatingTexts_;
-    std::array<float, kEffectCount> effectSeconds_{};  // time left of each effect
-    float laserCooldown_ = 0.0f;
-    int comboCount_ = 0;         // bricks broken in quick succession
-    float comboSeconds_ = 0.0f;  // time left to break the next one and keep the combo going
 
     std::vector<OneShot> oneShots_;
     std::vector<Particle> dustMotes_;
@@ -221,16 +189,12 @@ private:
 
     std::string savePath_;
     std::string bestScorePath_;  // empty when saving is off
-    State state_ = State::Ready;
     std::string message_;
     bool helpVisible_ = false;
     Menu menu_ = Menu::None;  // freezes the game like the help does
     int menuChoice_ = 0;      // 0 is the first one, which never loses anything
     bool quitRequested_ = false;
     double pendingSeconds_ = 0.0;  // real time not yet turned into game steps
-    int levelIndex_ = 0;
-    int lives_ = kPlayerDefaultLives;
-    int score_ = 0;
     int bestScore_ = 0;     // includes the game in progress
     bool newBest_ = false;  // the game in progress has beaten the best score from before it
 };
