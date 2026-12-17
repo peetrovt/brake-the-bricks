@@ -1,14 +1,13 @@
 #pragma once
 
-#include "Animation.h"
+#include "Art.h"
 #include "Audio.h"
 #include "GameConstants.h"
 #include "GameState.h"
-#include "Renderer.h"
 #include "SaveFile.h"
+#include "Visuals.h"
 
 #include <array>
-#include <memory>
 #include <string>
 #include <vector>
 
@@ -21,6 +20,8 @@ public:
     // If a game was saved at `savePath`, a menu offers to continue it or start a new one; an empty path turns
     // saving off.
     Game(const std::string& dataDir, std::string savePath);
+    Game(const Game&) = delete;  // the parts below refer to each other
+    Game& operator=(const Game&) = delete;
 
     // Writes the game in progress to the save file, or removes the file when there is nothing to resume.
     // Also writes the best score, which is kept in its own file next to the save.
@@ -52,38 +53,6 @@ private:
         Quit,   // resume or quit, on Esc
     };
 
-    // A short label that rises and fades where a power-up was caught or a combo grew.
-    struct FloatingText {
-        std::string text;
-        float x;
-        float y;
-        float age;  // seconds
-        bool combo;
-    };
-
-    // A non-looping animation playing somewhere on the field.
-    struct OneShot {
-        const Animation* animation;
-        float x;
-        float y;
-        float rotation;
-        gfx::Blend blend;
-        float age;  // seconds
-    };
-
-    struct Particle {
-        const gfx::Texture* image;
-        float x;  // centre
-        float y;
-        float vx;
-        float vy;
-        float life;  // seconds
-        float brightness;
-        gfx::Blend blend;
-        bool fadeIn;  // otherwise it starts at full brightness
-        float age;   // seconds
-    };
-
     // Returns false, leaving the game as it was, if the file is missing or not a valid save.
     bool load();
 
@@ -101,11 +70,6 @@ private:
     // Damages brick `index`, plays its animations and returns true if it was destroyed (and removed).
     // (fromX, fromY) is where the blow came from, outside the brick.
     bool hitBrick(size_t index, bool smash, float fromX, float fromY);
-    void spawn(const Animation& animation, float x, float y, float rotation = 0.0f,
-               gfx::Blend blend = gfx::Blend::Normal);
-    void shakeScreen(float pixels);
-    Particle makeDustMote(float age) const;
-    void updateVisuals(float seconds);
     void fire();
     // Returns true if any ball was stuck to the paddle.
     bool releaseStuckBalls();
@@ -121,7 +85,6 @@ private:
     bool levelCleared() const;
 
     void drawTorches() const;
-    void drawParticles(const std::vector<Particle>& particles) const;
     void drawBrick(const Brick& brick) const;
     void drawBall(const Ball& ball) const;
     // Remembers where the paddle and balls are, so draw() can place them between this and the next step.
@@ -138,52 +101,9 @@ private:
     audio::Mixer mixer_;
     std::array<int, kSoundCount> sounds_{};  // clip ids, -1 if the file could not be loaded
 
-    std::unique_ptr<gfx::Font> font_;
-    std::unique_ptr<gfx::Texture> background_;
-    std::unique_ptr<gfx::Texture> torchGlow_;
-    std::unique_ptr<gfx::Texture> dustMoteImage_;
-    std::unique_ptr<gfx::Texture> emberImage_;
-    std::array<std::unique_ptr<gfx::Texture>, 3> paddleImages_;
-    std::unique_ptr<gfx::Texture> ballImage_;
-    std::unique_ptr<gfx::Texture> trailImage_;
-    // By type, variant and number of cracks; combinations the art pack does not have stay empty.
-    std::array<std::array<std::array<std::unique_ptr<gfx::Texture>, kMaxBrickHits>, kMaxBrickVariants>, kBrickTypeCount>
-        brickImages_;
-    std::array<std::unique_ptr<gfx::Texture>, kPowerUpKindCount> powerUpImages_;
-    std::unique_ptr<gfx::Texture> panelImage_;
-    std::unique_ptr<gfx::Texture> bannerImage_;
-    std::unique_ptr<gfx::Texture> lifeIcon_;
-
-    std::array<std::unique_ptr<Animation>, kBrickTypeCount> shatterAnimations_;  // none for obsidian
-    std::unique_ptr<Animation> hitFlash_;
-    std::unique_ptr<Animation> obsidianClang_;
-    std::unique_ptr<Animation> impactDust_;
-    std::unique_ptr<Animation> impactSpark_;
-    std::array<std::unique_ptr<Animation>, 3> paddleGlow_;
-    std::unique_ptr<Animation> torchFlame_;
-    std::unique_ptr<Animation> ballFire_;
-    std::unique_ptr<Animation> ballGlowPulse_;
-    std::unique_ptr<Animation> ballLost_;
-    std::array<std::unique_ptr<Animation>, kPowerUpKindCount> powerUpAnimations_;
-    std::unique_ptr<Animation> sparkleBurst_;
-    std::unique_ptr<Animation> laserShot_;
-
+    Art art_;
+    Visuals visuals_;
     GameState state_;
-    std::vector<FloatingText> floatingTexts_;
-
-    std::vector<OneShot> oneShots_;
-    std::vector<Particle> dustMotes_;
-    std::vector<Particle> embers_;
-    std::vector<Particle> trail_;
-    float clock_ = 0.0f;              // drives the looping animations
-    float emberTimer_ = 0.0f;
-    float sparkleTimer_ = 0.0f;
-    float bannerSeconds_ = 0.0f;      // since the current message appeared
-    float paddleGlowSeconds_ = -1.0f;  // since the last bounce; negative when not animating
-    float shakeSeconds_ = 0.0f;       // time left
-    float shakePixels_ = 0.0f;
-    float shakeX_ = 0.0f;
-    float shakeY_ = 0.0f;
     int trailSteps_ = 0;
 
     SaveFile saveFile_;

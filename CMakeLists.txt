@@ -54,6 +54,7 @@ endif()
 add_executable(brake_the_bricks
     src/main.cpp
     src/Animation.cpp
+    src/Art.cpp
     src/Audio.cpp
     src/Ball.cpp
     src/Brick.cpp
@@ -64,6 +65,7 @@ add_executable(brake_the_bricks
     src/Random.cpp
     src/Renderer.cpp
     src/SaveFile.cpp
+    src/Visuals.cpp
 )
 target_include_directories(brake_the_bricks PRIVATE src third_party)
 target_link_libraries(brake_the_bricks PRIVATE OpenGL::GL glfw btb_audio_backend)

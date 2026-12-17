@@ -15,7 +15,6 @@ namespace {
 
 constexpr const char* kStartMessage = "Press Enter to Start!";
 
-constexpr float kPi = 3.14159265358979f;
 // Hitting the ball with the very end of the paddle sends it off at this angle from vertical.
 constexpr float kMaxBounceAngle = kPi / 3.0f;
 constexpr float kMultiballSpread = 0.4f;  // radians between the split balls
@@ -24,7 +23,6 @@ constexpr float kSlowFactor = 0.65f;
 
 constexpr float kLaserCooldown = 0.2f;
 
-constexpr float kFloatingTextSeconds = 1.2f;
 
 // Keeps a long stall (window dragged, debugger) from replaying seconds of game at once.
 constexpr int kMaxStepsPerUpdate = 60;
@@ -35,23 +33,16 @@ constexpr std::array<PowerUpKind, kEffectCount> kEffectIcons = {PowerUpKind::Fir
 // Extra points for a gold brick, on top of the usual 10.
 constexpr int kGoldBonus = 50;
 
-constexpr float kTorchY = 560.0f;
-constexpr std::array<float, 2> kTorchX = {50.0f, 1870.0f};
 constexpr float kBallLostY = 1040.0f;
 constexpr float kBannerCentreY = 800.0f;
 constexpr float kPanelY = 12.0f;
 constexpr float kPanelWidth = 400.0f;
 constexpr float kPanelHeight = 80.0f;
 
-constexpr float kShakeSeconds = 0.18f;
 constexpr float kShakeBrick = 4.0f;
 constexpr float kShakeGold = 8.0f;
-constexpr int kDustMoteCount = 60;
-constexpr float kEmberInterval = 0.08f;
 constexpr int kStepsPerTrailParticle = 2;
 constexpr float kBannerGrowSeconds = 0.35f;
-constexpr float kSparkleInterval = 0.15f;
-constexpr float kSparkleSeconds = 3.0f;  // how long a cleared level keeps sparkling
 
 // brick_hit_flash in atlas.json: how far the brick is nudged on each frame.
 constexpr std::array<std::array<float, 2>, 6> kHitShake = {
@@ -77,20 +68,6 @@ const gfx::Color kMessageColor{1.0f, 0.82f, 0.42f, 1.0f};
 const gfx::Color kHudColor{0.99f, 0.87f, 0.58f, 1.0f};
 const gfx::Color kWhite{1.0f, 1.0f, 1.0f, 1.0f};
 
-const char* brickTypeName(int type) {
-    static const std::array<const char*, kBrickTypeCount> names = {"sandstone", "limestone", "granite",
-                                                                   "jade",      "gold",      "obsidian"};
-    return names[type];
-}
-
-// In PowerUpKind order; names the files in powerups/ and anim/.
-const char* powerUpFile(int kind) {
-    static const std::array<const char*, kPowerUpKindCount> names = {
-        "life", "multiball", "expand", "shrink", "laser", "fireball", "slow", "bonus",
-    };
-    return names[kind];
-}
-
 // How far a paddle moving at full speed tilts the bounce in its direction, in radians.
 constexpr float kPaddleSpinAngle = 0.3f;
 
@@ -111,67 +88,8 @@ void followPaddle(Ball& ball, const Player& player) {
 
 }  // namespace
 
-Game::Game(const std::string& dataDir, std::string savePath) : saveFile_(std::move(savePath)) {
+Game::Game(const std::string& dataDir, std::string savePath) : art_(dataDir), visuals_(art_), saveFile_(std::move(savePath)) {
     bestScore_ = saveFile_.loadBestScore();
-    const std::string art = dataDir + "/assets/";
-    auto load = [&](const std::string& name) { return std::make_unique<gfx::Texture>(art + name); };
-    auto strip = [&](const std::string& name, const AnimationInfo& info) {
-        return std::make_unique<Animation>(art + "anim/" + name + ".png", info);
-    };
-
-    font_ = std::make_unique<gfx::Font>(dataDir + "/assets/fonts/LiberationSans-Bold.ttf");
-
-    background_ = load("background/background.png");
-    torchGlow_ = load("background/torch_glow.png");
-    dustMoteImage_ = load("background/dust_mote.png");
-    emberImage_ = load("background/ember.png");
-    paddleImages_[static_cast<int>(PaddleSize::Short)] = load("paddle/paddle_short.png");
-    paddleImages_[static_cast<int>(PaddleSize::Normal)] = load("paddle/paddle_normal.png");
-    paddleImages_[static_cast<int>(PaddleSize::Wide)] = load("paddle/paddle_long.png");
-    ballImage_ = load("ball/ball.png");
-    trailImage_ = load("ball/trail_particle.png");
-    panelImage_ = load("ui/panel.png");
-    bannerImage_ = load("ui/banner.png");
-    lifeIcon_ = load("ui/life_icon.png");
-
-    for (int type = 0; type < kBrickTypeCount; ++type) {
-        const auto brickType = static_cast<BrickType>(type);
-        for (int variant = 0; variant < brickVariants(brickType); ++variant) {
-            const std::string base = std::string("bricks/") + brickTypeName(type) + "_" + static_cast<char>('a' + variant);
-            brickImages_[type][variant][0] = load(base + ".png");
-            for (int cracks = 1; cracks < brickMaxHits(brickType); ++cracks) {
-                brickImages_[type][variant][cracks] = load(base + "_crack" + std::to_string(cracks) + ".png");
-            }
-        }
-        if (brickType != BrickType::Obsidian) {
-            shatterAnimations_[type] =
-                strip(std::string("brick_shatter_") + brickTypeName(type), {320, 256, 18, 30.0f, false, 160.0f, 112.0f});
-        }
-    }
-    for (int kind = 0; kind < kPowerUpKindCount; ++kind) {
-        const std::string name = std::string("powerup_") + powerUpFile(kind);
-        powerUpImages_[kind] = load("powerups/" + name + ".png");
-        powerUpAnimations_[kind] = strip(name, {64, 64, 12, 15.0f, true, 32.0f, 32.0f});
-    }
-
-    hitFlash_ = strip("brick_hit_flash", {128, 48, 6, 30.0f, false, 64.0f, 24.0f});
-    obsidianClang_ = strip("brick_clang_obsidian", {128, 48, 8, 30.0f, false, 64.0f, 24.0f});
-    impactDust_ = strip("impact_dust", {96, 96, 8, 24.0f, false, 48.0f, 67.0f});
-    impactSpark_ = strip("impact_spark", {64, 64, 8, 30.0f, false, 32.0f, 32.0f});
-    paddleGlow_[static_cast<int>(PaddleSize::Short)] = strip("paddle_glow_short", {176, 48, 8, 24.0f, false, 88.0f, 24.0f});
-    paddleGlow_[static_cast<int>(PaddleSize::Normal)] = strip("paddle_glow_normal", {256, 48, 8, 24.0f, false, 128.0f, 24.0f});
-    paddleGlow_[static_cast<int>(PaddleSize::Wide)] = strip("paddle_glow_long", {352, 48, 8, 24.0f, false, 176.0f, 24.0f});
-    torchFlame_ = strip("torch_flame", {64, 128, 8, 12.0f, true, 32.0f, 118.0f});
-    ballFire_ = strip("ball_fire", {96, 96, 8, 15.0f, true, 48.0f, 61.0f});
-    ballGlowPulse_ = strip("ball_glow_pulse", {96, 96, 8, 12.0f, true, 48.0f, 48.0f});
-    ballLost_ = strip("ball_lost", {128, 128, 14, 30.0f, false, 64.0f, 40.0f});
-    sparkleBurst_ = strip("sparkle_burst", {256, 256, 16, 24.0f, false, 128.0f, 128.0f});
-    laserShot_ = strip("laser_shot", {16, 64, 4, 20.0f, true, 8.0f, 32.0f});
-
-    for (int i = 0; i < kDustMoteCount; ++i) {
-        // Part way through their lives, so the room is not empty at the start.
-        dustMotes_.push_back(makeDustMote(randomFloat(0.0f, 4.0f)));
-    }
 
     static_assert(kSoundFiles.size() == kSoundCount, "one file per Game::Sound");
     for (int i = 0; i < kSoundCount; ++i) {
@@ -181,9 +99,9 @@ Game::Game(const std::string& dataDir, std::string savePath) : saveFile_(std::mo
 
     startLevel();
     showMessage(Phase::Ready, kStartMessage);
-    // The member, not the image loader above. A saved game still waiting for its first launch has nothing to lose,
+    // A saved game still waiting for its first launch has nothing to lose,
     // so it starts without asking.
-    if (this->load() && state_.phase != Phase::Ready) {
+    if (load() && state_.phase != Phase::Ready) {
         openMenu(Menu::Start);
     }
 }
@@ -202,10 +120,8 @@ bool Game::load() {
     bestScore_ = std::max(bestScore_, state_.score);
     newBest_ = state_.score > 0 && state_.score == bestScore_;
     rememberPositions();
-    floatingTexts_.clear();
-    oneShots_.clear();
-    trail_.clear();
-    paddleGlowSeconds_ = -1.0f;
+    visuals_.clearTexts();
+    visuals_.clearLevel();
     pendingSeconds_ = 0.0;
 
     // A game left mid-play comes back paused, so it waits for the player.
@@ -237,9 +153,7 @@ void Game::newGame() {
 
 void Game::startLevel() {
     state_.bricks = buildLevel(state_.levelIndex);
-    oneShots_.clear();
-    trail_.clear();
-    paddleGlowSeconds_ = -1.0f;
+    visuals_.clearLevel();
     resetPaddleAndBall();
     pendingSeconds_ = 0.0;
 }
@@ -247,7 +161,7 @@ void Game::startLevel() {
 void Game::resetPaddleAndBall() {
     state_.powerUps.clear();
     state_.lasers.clear();
-    floatingTexts_.clear();
+    visuals_.clearTexts();
     state_.effectSeconds.fill(0.0f);
     state_.comboCount = 0;
     state_.comboSeconds = 0.0f;
@@ -268,7 +182,7 @@ void Game::rememberPositions() {
 void Game::showMessage(Phase phase, const std::string& message) {
     state_.phase = phase;
     message_ = message;
-    bannerSeconds_ = 0.0f;
+    visuals_.restartBanner();
 }
 
 void Game::playSound(Sound sound, float x, float volume) {
@@ -447,7 +361,7 @@ void Game::update(double seconds, int moveDirection) {
         return;
     }
 
-    updateVisuals(static_cast<float>(seconds));
+    visuals_.update(static_cast<float>(seconds), state_);
 
     pendingSeconds_ += seconds;
     int steps = 0;
@@ -486,11 +400,7 @@ void Game::step(int moveDirection) {
             moveLasers(seconds);
             movePowerUps(seconds);
             updateEffects(seconds);
-            for (auto it = floatingTexts_.begin(); it != floatingTexts_.end();) {
-                it->age += seconds;
-                it->y -= 60.0f * seconds;
-                it = it->age > kFloatingTextSeconds ? floatingTexts_.erase(it) : it + 1;
-            }
+            visuals_.updateTexts(seconds);
             if (levelCleared()) {
                 playSound(Sound::LevelComplete);
                 if (state_.levelIndex < static_cast<int>(levels().size()) - 1) {
@@ -526,24 +436,24 @@ void Game::moveBalls(float seconds) {
         ball.y += ball.dy * distance;
 
         if (leaveTrail) {
-            trail_.push_back({trailImage_.get(), ball.x, ball.y, 0.0f, 0.0f, 0.22f, 0.7f, gfx::Blend::Additive, false, 0.0f});
+            visuals_.addTrail(ball.x, ball.y);
         }
 
         if (ball.x < kWallLeft + r) {
             ball.x = kWallLeft + r;
             ball.dx = std::abs(ball.dx);
-            spawn(*impactSpark_, kWallLeft, ball.y);
+            visuals_.spawn(*art_.impactSpark, kWallLeft, ball.y);
             playSound(Sound::WallBounce, kWallLeft);
         } else if (ball.x > kWallRight - r) {
             ball.x = kWallRight - r;
             ball.dx = -std::abs(ball.dx);
-            spawn(*impactSpark_, kWallRight, ball.y);
+            visuals_.spawn(*art_.impactSpark, kWallRight, ball.y);
             playSound(Sound::WallBounce, kWallRight);
         }
         if (ball.y < kCeiling + r) {
             ball.y = kCeiling + r;
             ball.dy = std::abs(ball.dy);
-            spawn(*impactSpark_, ball.x, kCeiling);
+            visuals_.spawn(*art_.impactSpark, ball.x, kCeiling);
             playSound(Sound::WallBounce, ball.x);
         }
 
@@ -551,8 +461,8 @@ void Game::moveBalls(float seconds) {
             const float offset = ball.x - state_.player.centerX();
             if (ball.y < paddle.y + paddle.h * 0.5f) {
                 ball.y = paddle.y - r;
-                paddleGlowSeconds_ = 0.0f;
-                spawn(*impactSpark_, ball.x, paddle.y);
+                visuals_.glowPaddle();
+                visuals_.spawn(*art_.impactSpark, ball.x, paddle.y);
                 playSound(Sound::PaddleHit, ball.x);
                 aimFromPaddle(ball, offset, state_.player);
             } else {
@@ -577,7 +487,7 @@ void Game::moveBalls(float seconds) {
         }
 
         if (ball.y - r > kFieldHeight) {
-            spawn(*ballLost_, ball.x, kBallLostY);
+            visuals_.spawn(*art_.ballLost, ball.x, kBallLostY);
             it = state_.balls.erase(it);
         } else {
             ++it;
@@ -593,7 +503,7 @@ bool Game::hitBrick(size_t index, bool smash, float fromX, float fromY) {
 
     if (brick.unbreakable()) {
         brick.hitSeconds = 0.0f;
-        spawn(*impactSpark_, hitX, hitY);
+        visuals_.spawn(*art_.impactSpark, hitX, hitY);
         playSound(Sound::GoldBrickHit, hitX, 0.7f);  // the metal clang
         return false;
     }
@@ -601,7 +511,7 @@ bool Game::hitBrick(size_t index, bool smash, float fromX, float fromY) {
         state_.score += 5;
         brick.hitSeconds = 0.0f;
         // The dust sprite billows upwards: turn that side away from the brick.
-        spawn(*impactDust_, hitX, hitY, std::atan2(fromY - hitY, fromX - hitX) + kPi * 0.5f);
+        visuals_.spawn(*art_.impactDust, hitX, hitY, std::atan2(fromY - hitY, fromX - hitX) + kPi * 0.5f);
         playVariant(Sound::BrickHit1, hitX);
         return false;
     }
@@ -616,123 +526,22 @@ bool Game::hitBrick(size_t index, bool smash, float fromX, float fromY) {
     const int multiplier = 1 + state_.comboCount / kComboBricks;
     if (state_.comboCount % kComboBricks == 0) {
         playSound(Sound::Combo, x);
-        // Only the latest multiplier is shown: fast combos would pile their labels on top of each other.
-        floatingTexts_.erase(std::remove_if(floatingTexts_.begin(), floatingTexts_.end(),
-                                            [](const FloatingText& text) { return text.combo; }),
-                             floatingTexts_.end());
-        floatingTexts_.push_back({"COMBO \xD7" + std::to_string(multiplier), x, y, 0.0f, true});
+        visuals_.showComboText(multiplier, x, y);
     }
 
     state_.score += (type == BrickType::Gold ? 10 + kGoldBonus : 10) * multiplier;
-    spawn(*shatterAnimations_[static_cast<int>(type)], x, y);
+    visuals_.spawn(*art_.shatterAnimations[static_cast<int>(type)], x, y);
     playVariant(Sound::BrickBreak1, x);
     if (type == BrickType::Gold) {
-        spawn(*sparkleBurst_, x, y, 0.0f, gfx::Blend::Additive);
+        visuals_.spawn(*art_.sparkleBurst, x, y, 0.0f, gfx::Blend::Additive);
         playSound(Sound::GoldBrickHit, x);
     }
-    shakeScreen(type == BrickType::Gold ? kShakeGold : kShakeBrick);
+    visuals_.shakeScreen(type == BrickType::Gold ? kShakeGold : kShakeBrick);
     if (type == BrickType::Jade) {
         state_.powerUps.push_back(PowerUp::makeRandom(x, y));
         playSound(Sound::PowerUpSpawn, x);
     }
     return true;
-}
-
-void Game::spawn(const Animation& animation, float x, float y, float rotation, gfx::Blend blend) {
-    oneShots_.push_back({&animation, x, y, rotation, blend, 0.0f});
-}
-
-void Game::shakeScreen(float pixels) {
-    // A weaker hit must not cut a stronger shake short.
-    if (shakeSeconds_ <= 0.0f || pixels >= shakePixels_) {
-        shakePixels_ = pixels;
-        shakeSeconds_ = kShakeSeconds;
-    }
-}
-
-Game::Particle Game::makeDustMote(float age) const {
-    return {dustMoteImage_.get(),
-            randomFloat(kWallLeft, kWallRight),
-            randomFloat(kCeiling, kFieldHeight),
-            randomFloat(-14.0f, 14.0f),
-            randomFloat(-18.0f, 6.0f),
-            randomFloat(5.0f, 10.0f),
-            0.4f,
-            gfx::Blend::Normal,
-            true,
-            age};
-}
-
-void Game::updateVisuals(float seconds) {
-    clock_ += seconds;
-
-    for (OneShot& shot : oneShots_) {
-        shot.age += seconds;
-    }
-    oneShots_.erase(std::remove_if(oneShots_.begin(), oneShots_.end(),
-                                   [](const OneShot& shot) { return shot.animation->finished(shot.age); }),
-                    oneShots_.end());
-
-    for (Brick& brick : state_.bricks) {
-        if (brick.hitSeconds >= 0.0f) {
-            brick.hitSeconds += seconds;
-            if ((brick.unbreakable() ? obsidianClang_ : hitFlash_)->finished(brick.hitSeconds)) {
-                brick.hitSeconds = -1.0f;
-            }
-        }
-    }
-    if (paddleGlowSeconds_ >= 0.0f) {
-        paddleGlowSeconds_ += seconds;
-        if (paddleGlow_[static_cast<int>(state_.player.size())]->finished(paddleGlowSeconds_)) {
-            paddleGlowSeconds_ = -1.0f;
-        }
-    }
-
-    auto advance = [seconds](std::vector<Particle>& particles) {
-        for (Particle& p : particles) {
-            p.age += seconds;
-            p.x += p.vx * seconds;
-            p.y += p.vy * seconds;
-        }
-    };
-    auto removeDead = [](std::vector<Particle>& particles) {
-        particles.erase(std::remove_if(particles.begin(), particles.end(),
-                                       [](const Particle& p) { return p.age >= p.life; }),
-                        particles.end());
-    };
-    advance(dustMotes_);
-    advance(embers_);
-    advance(trail_);
-    removeDead(embers_);
-    removeDead(trail_);
-    for (Particle& mote : dustMotes_) {
-        if (mote.age >= mote.life) {
-            mote = makeDustMote(0.0f);
-        }
-    }
-
-    emberTimer_ -= seconds;
-    if (emberTimer_ <= 0.0f) {
-        emberTimer_ = kEmberInterval;
-        const float x = kTorchX[randomInt(static_cast<int>(kTorchX.size()))];
-        embers_.push_back({emberImage_.get(), x + randomFloat(-12.0f, 12.0f), kTorchY - randomFloat(30.0f, 80.0f),
-                           randomFloat(-25.0f, 25.0f), randomFloat(-150.0f, -60.0f), randomFloat(0.7f, 1.5f), 1.0f,
-                           gfx::Blend::Additive, false, 0.0f});
-    }
-
-    bannerSeconds_ += seconds;
-    sparkleTimer_ -= seconds;
-    if ((state_.phase == Phase::LevelComplete || state_.phase == Phase::Won) && bannerSeconds_ < kSparkleSeconds &&
-        sparkleTimer_ <= 0.0f) {
-        sparkleTimer_ = kSparkleInterval;
-        spawn(*sparkleBurst_, randomFloat(kWallLeft + 128.0f, kWallRight - 128.0f), randomFloat(kCeiling + 128.0f, 900.0f),
-              0.0f, gfx::Blend::Additive);
-    }
-
-    shakeSeconds_ = std::max(0.0f, shakeSeconds_ - seconds);
-    const float shake = shakePixels_ * shakeSeconds_ / kShakeSeconds;
-    shakeX_ = shakeSeconds_ > 0.0f ? randomFloat(-shake, shake) : 0.0f;
-    shakeY_ = shakeSeconds_ > 0.0f ? randomFloat(-shake, shake) : 0.0f;
 }
 
 void Game::moveLasers(float seconds) {
@@ -778,11 +587,7 @@ void Game::updateEffects(float seconds) {
 
 void Game::applyPowerUp(const PowerUp& powerUp) {
     state_.score += 10;
-    // Labels of power-ups caught close together stack upwards instead of overlapping.
-    const auto recent = std::count_if(floatingTexts_.begin(), floatingTexts_.end(),
-                                      [](const FloatingText& text) { return !text.combo && text.age < 0.4f; });
-    floatingTexts_.push_back({powerUpName(powerUp.kind), powerUp.x, Player::kTop - 60.0f - 40.0f * recent, 0.0f,
-                              false});
+    visuals_.showPowerUpText(powerUpName(powerUp.kind), powerUp.x);
     switch (powerUp.kind) {
         case PowerUpKind::ExtraLife:
             playSound(Sound::ExtraLife, powerUp.x);
@@ -885,40 +690,31 @@ bool Game::levelCleared() const {
 void Game::drawTorches() const {
     for (size_t i = 0; i < kTorchX.size(); ++i) {
         // Between 0.8 and 1.0; the two torches flicker out of step.
-        const float flicker = 0.9f + 0.06f * std::sin(clock_ * 11.0f + i * 2.0f) + 0.04f * std::sin(clock_ * 23.0f + i);
-        const float half = torchGlow_->width() * 0.5f;
-        gfx::drawImage(*torchGlow_, {kTorchX[i] - half, kTorchY - half, 2.0f * half, 2.0f * half}, flicker,
+        const float flicker = 0.9f + 0.06f * std::sin(visuals_.clock() * 11.0f + i * 2.0f) + 0.04f * std::sin(visuals_.clock() * 23.0f + i);
+        const float half = art_.torchGlow->width() * 0.5f;
+        gfx::drawImage(*art_.torchGlow, {kTorchX[i] - half, kTorchY - half, 2.0f * half, 2.0f * half}, flicker,
                        gfx::Blend::Additive);
-        torchFlame_->draw(clock_ + i * 0.31f, kTorchX[i], kTorchY);
-    }
-}
-
-void Game::drawParticles(const std::vector<Particle>& particles) const {
-    for (const Particle& p : particles) {
-        const float t = p.age / p.life;
-        const float alpha = p.brightness * (p.fadeIn ? std::sin(std::clamp(t, 0.0f, 1.0f) * kPi) : 1.0f - t);
-        const float half = p.image->width() * 0.5f * (1.0f - 0.4f * t);
-        gfx::drawImage(*p.image, {p.x - half, p.y - half, 2.0f * half, 2.0f * half}, alpha, p.blend);
+        art_.torchFlame->draw(visuals_.clock() + i * 0.31f, kTorchX[i], kTorchY);
     }
 }
 
 void Game::drawBrick(const Brick& brick) const {
     const bool animating = brick.hitSeconds >= 0.0f;
     if (animating && brick.unbreakable()) {
-        obsidianClang_->draw(brick.hitSeconds, brick.centerX(), brick.centerY());
+        art_.obsidianClang->draw(brick.hitSeconds, brick.centerX(), brick.centerY());
         return;
     }
     float dx = 0.0f;
     float dy = 0.0f;
     if (animating) {
-        const auto& nudge = kHitShake[hitFlash_->frameAt(brick.hitSeconds)];
+        const auto& nudge = kHitShake[art_.hitFlash->frameAt(brick.hitSeconds)];
         dx = nudge[0];
         dy = nudge[1];
     }
-    const gfx::Texture& image = *brickImages_[static_cast<int>(brick.type)][brick.variant][brick.cracks()];
+    const gfx::Texture& image = *art_.brickImages[static_cast<int>(brick.type)][brick.variant][brick.cracks()];
     gfx::drawImage(image, {brick.x + dx, brick.y + dy, Brick::kWidth, Brick::kHeight});
     if (animating) {
-        hitFlash_->draw(brick.hitSeconds, brick.centerX() + dx, brick.centerY() + dy, 0.0f, gfx::Blend::Additive);
+        art_.hitFlash->draw(brick.hitSeconds, brick.centerX() + dx, brick.centerY() + dy, 0.0f, gfx::Blend::Additive);
     }
 }
 
@@ -926,24 +722,23 @@ void Game::drawBall(const Ball& ball) const {
     const float t = static_cast<float>(pendingSeconds_ / kStepSeconds);
     const float x = ball.previousX + (ball.x - ball.previousX) * t;
     const float y = ball.previousY + (ball.y - ball.previousY) * t;
-    ballGlowPulse_->draw(clock_, x, y, 0.0f, gfx::Blend::Additive);
+    art_.ballGlowPulse->draw(visuals_.clock(), x, y, 0.0f, gfx::Blend::Additive);
     if (state_.active(Effect::Fireball)) {
         // The flame points up in the sprite; this turns it to trail behind the ball.
-        ballFire_->draw(clock_, x, y, std::atan2(ball.dy, ball.dx) - kPi * 0.5f);
+        art_.ballFire->draw(visuals_.clock(), x, y, std::atan2(ball.dy, ball.dx) - kPi * 0.5f);
     } else {
-        gfx::drawImage(*ballImage_, {x - Ball::kRadius, y - Ball::kRadius, 2.0f * Ball::kRadius, 2.0f * Ball::kRadius});
+        gfx::drawImage(*art_.ballImage, {x - Ball::kRadius, y - Ball::kRadius, 2.0f * Ball::kRadius, 2.0f * Ball::kRadius});
     }
 }
 
 void Game::draw() const {
     // Under the shaken copy, so the edges it uncovers show the wall rather than black.
-    gfx::drawImage(*background_, {0.0f, 0.0f, kFieldWidth, kFieldHeight});
-    gfx::setOffset(shakeX_, shakeY_);
-    gfx::drawImage(*background_, {0.0f, 0.0f, kFieldWidth, kFieldHeight});
+    gfx::drawImage(*art_.background, {0.0f, 0.0f, kFieldWidth, kFieldHeight});
+    gfx::setOffset(visuals_.shakeX(), visuals_.shakeY());
+    gfx::drawImage(*art_.background, {0.0f, 0.0f, kFieldWidth, kFieldHeight});
 
     drawTorches();
-    drawParticles(dustMotes_);
-    drawParticles(embers_);
+    visuals_.drawRoomParticles();
 
     for (const Brick& brick : state_.bricks) {
         drawBrick(brick);
@@ -956,10 +751,10 @@ void Game::draw() const {
     const float behind = state_.phase == Phase::Playing ? (1.0f - t) * static_cast<float>(kStepSeconds) : 0.0f;
 
     for (const Laser& laser : state_.lasers) {
-        laserShot_->draw(clock_, laser.x, laser.y + Laser::kSpeed * behind + Laser::kHeight * 0.5f, 0.0f, gfx::Blend::Additive);
+        art_.laserShot->draw(visuals_.clock(), laser.x, laser.y + Laser::kSpeed * behind + Laser::kHeight * 0.5f, 0.0f, gfx::Blend::Additive);
     }
     for (const PowerUp& powerUp : state_.powerUps) {
-        powerUpAnimations_[static_cast<int>(powerUp.kind)]->draw(clock_, powerUp.x,
+        art_.powerUpAnimations[static_cast<int>(powerUp.kind)]->draw(visuals_.clock(), powerUp.x,
                                                                    powerUp.y - powerUp.speed * behind);
     }
 
@@ -967,28 +762,21 @@ void Game::draw() const {
     Rect paddle = state_.player.rect();
     const float paddleX = state_.previousPaddleX + (state_.player.centerX() - state_.previousPaddleX) * t;
     paddle.x = paddleX - paddle.w * 0.5f;
-    if (paddleGlowSeconds_ >= 0.0f) {
-        paddleGlow_[paddleSize]->draw(paddleGlowSeconds_, paddleX, paddle.y + paddle.h * 0.5f);
+    if (visuals_.paddleGlowSeconds() >= 0.0f) {
+        art_.paddleGlow[paddleSize]->draw(visuals_.paddleGlowSeconds(), paddleX, paddle.y + paddle.h * 0.5f);
     } else {
-        gfx::drawImage(*paddleImages_[paddleSize], {paddle.x, paddle.y, paddle.w, paddle.h});
+        gfx::drawImage(*art_.paddleImages[paddleSize], {paddle.x, paddle.y, paddle.w, paddle.h});
     }
 
-    drawParticles(trail_);
+    visuals_.drawTrail();
     for (const Ball& ball : state_.balls) {
         drawBall(ball);
     }
-    for (const OneShot& shot : oneShots_) {
-        shot.animation->draw(shot.age, shot.x, shot.y, shot.rotation, shot.blend);
-    }
+    visuals_.drawOneShots();
 
     gfx::setOffset(0.0f, 0.0f);
 
-    for (const FloatingText& text : floatingTexts_) {
-        const float size = 44.0f;
-        font_->draw(text.text, text.x - font_->width(text.text, size) * 0.5f, text.y, size,
-                    {1.0f, 0.95f, 0.6f, 1.0f - text.age / kFloatingTextSeconds});
-    }
-
+    visuals_.drawTexts();
     if (state_.phase == Phase::Ready || state_.phase == Phase::LevelComplete || state_.phase == Phase::GameOver ||
         state_.phase == Phase::Won) {
         drawBanner(message_);
@@ -997,8 +785,8 @@ void Game::draw() const {
             const std::string text = "New best score!";
             const float size = 40.0f;
             gfx::Color color = kMessageColor;
-            color.a = std::min(bannerSeconds_ / kBannerGrowSeconds, 1.0f);
-            font_->draw(text, (kFieldWidth - font_->width(text, size)) * 0.5f, 925.0f, size, color);
+            color.a = std::min(visuals_.bannerSeconds() / kBannerGrowSeconds, 1.0f);
+            art_.font->draw(text, (kFieldWidth - art_.font->width(text, size)) * 0.5f, 925.0f, size, color);
         }
     } else if (state_.phase != Phase::Playing && !message_.empty()) {
         drawMessage(message_);
@@ -1018,7 +806,7 @@ void Game::drawMenu() const {
     gfx::fillRect(panel, {0.13f, 0.09f, 0.05f, 0.96f});
 
     auto centred = [&](const std::string& text, float y, float size, const gfx::Color& color) {
-        font_->draw(text, panel.x + (panel.w - font_->width(text, size)) * 0.5f, y, size, color);
+        art_.font->draw(text, panel.x + (panel.w - art_.font->width(text, size)) * 0.5f, y, size, color);
     };
     const bool start = menu_ == Menu::Start;
     std::string note;
@@ -1037,7 +825,7 @@ void Game::drawMenu() const {
         const bool selected = i == menuChoice_;
         gfx::fillRect(button, selected ? gfx::Color{0.45f, 0.32f, 0.15f, 1.0f} : gfx::Color{1.0f, 1.0f, 1.0f, 0.08f});
         const float size = 42.0f;
-        font_->draw(options[i], button.x + (button.w - font_->width(options[i], size)) * 0.5f,
+        art_.font->draw(options[i], button.x + (button.w - art_.font->width(options[i], size)) * 0.5f,
                     button.y + (button.h - size * 1.15f) * 0.5f, size, selected ? kMessageColor : kWhite);
     }
     centred(std::string("Up / Down - Choose    Enter - Confirm    Esc - ") + (start ? "Quit" : "Back"),
@@ -1046,25 +834,25 @@ void Game::drawMenu() const {
 
 void Game::drawMessage(const std::string& text) const {
     // As big as fits the field, up to the size the font is sharp at.
-    const float size = std::min(1600.0f / font_->width(text, 1.0f), 90.0f);
-    const float x = (kFieldWidth - font_->width(text, size)) * 0.5f;
+    const float size = std::min(1600.0f / art_.font->width(text, 1.0f), 90.0f);
+    const float x = (kFieldWidth - art_.font->width(text, size)) * 0.5f;
     // Between the lowest brick row of the tallest level and the paddle.
     const float y = 840.0f - 0.5f * size;
-    font_->draw(text, x, y, size, kMessageColor);
+    art_.font->draw(text, x, y, size, kMessageColor);
 }
 
 void Game::drawBanner(const std::string& text) const {
-    const float t = std::min(bannerSeconds_ / kBannerGrowSeconds, 1.0f);
+    const float t = std::min(visuals_.bannerSeconds() / kBannerGrowSeconds, 1.0f);
     const float scale = 0.3f + 0.7f * (1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t));
-    const float width = bannerImage_->width() * scale;
-    const float height = bannerImage_->height() * scale;
-    gfx::drawImage(*bannerImage_, {(kFieldWidth - width) * 0.5f, kBannerCentreY - height * 0.5f, width, height}, t);
+    const float width = art_.bannerImage->width() * scale;
+    const float height = art_.bannerImage->height() * scale;
+    gfx::drawImage(*art_.bannerImage, {(kFieldWidth - width) * 0.5f, kBannerCentreY - height * 0.5f, width, height}, t);
 
-    const float size = std::min(780.0f / font_->width(text, 1.0f), 90.0f) * scale;
+    const float size = std::min(780.0f / art_.font->width(text, 1.0f), 90.0f) * scale;
     gfx::Color color = kMessageColor;
     color.a = t;
     // The capitals of this font sit just below the middle of the line.
-    font_->draw(text, (kFieldWidth - font_->width(text, size)) * 0.5f, kBannerCentreY - 0.57f * size, size, color);
+    art_.font->draw(text, (kFieldWidth - art_.font->width(text, size)) * 0.5f, kBannerCentreY - 0.57f * size, size, color);
 }
 
 void Game::drawHud() const {
@@ -1075,7 +863,7 @@ void Game::drawHud() const {
 
     auto panel = [&](int index) {
         const float x = 20.0f + index * panelStep;
-        gfx::drawImage(*panelImage_, {x, kPanelY, kPanelWidth, kPanelHeight});
+        gfx::drawImage(*art_.panelImage, {x, kPanelY, kPanelWidth, kPanelHeight});
         return x;
     };
     auto centred = [&](float panelX, float width) { return panelX + (kPanelWidth - width) * 0.5f; };
@@ -1086,25 +874,25 @@ void Game::drawHud() const {
     const float scoreY = kPanelY + (kPanelHeight - (scoreSize + bestSize) * 1.15f) * 0.5f;
     const float scorePanel = panel(0);
     const std::string score = "Score: " + std::to_string(state_.score);
-    font_->draw(score, centred(scorePanel, font_->width(score, scoreSize)), scoreY, scoreSize, kHudColor);
+    art_.font->draw(score, centred(scorePanel, art_.font->width(score, scoreSize)), scoreY, scoreSize, kHudColor);
     const std::string best = "Best: " + std::to_string(bestScore_);
-    font_->draw(best, centred(scorePanel, font_->width(best, bestSize)), scoreY + scoreSize * 1.15f, bestSize,
+    art_.font->draw(best, centred(scorePanel, art_.font->width(best, bestSize)), scoreY + scoreSize * 1.15f, bestSize,
                 {kHudColor.r, kHudColor.g, kHudColor.b, 0.7f});
 
     // Lives can pile up past what fits as a row of icons, so one icon and a count.
     const std::string lives = "x " + std::to_string(state_.lives);
     const float iconGap = 12.0f;
-    const float iconSize = static_cast<float>(lifeIcon_->width());
-    const float livesX = centred(panel(1), iconSize + iconGap + font_->width(lives, size));
-    gfx::drawImage(*lifeIcon_, {livesX, kPanelY + (kPanelHeight - iconSize) * 0.5f, iconSize, iconSize});
-    font_->draw(lives, livesX + iconSize + iconGap, textY, size, kHudColor);
+    const float iconSize = static_cast<float>(art_.lifeIcon->width());
+    const float livesX = centred(panel(1), iconSize + iconGap + art_.font->width(lives, size));
+    gfx::drawImage(*art_.lifeIcon, {livesX, kPanelY + (kPanelHeight - iconSize) * 0.5f, iconSize, iconSize});
+    art_.font->draw(lives, livesX + iconSize + iconGap, textY, size, kHudColor);
 
     const std::string level = "Level " + std::to_string(state_.levelIndex + 1) + "/" + std::to_string(levels().size());
-    font_->draw(level, centred(panel(2), font_->width(level, size)), textY, size, kHudColor);
+    art_.font->draw(level, centred(panel(2), art_.font->width(level, size)), textY, size, kHudColor);
 
     const std::string help = "H - Help";
-    float right = kFieldWidth - 40.0f - font_->width(help, size);
-    font_->draw(help, right, textY, size, {1.0f, 1.0f, 1.0f, 0.6f});
+    float right = kFieldWidth - 40.0f - art_.font->width(help, size);
+    art_.font->draw(help, right, textY, size, {1.0f, 1.0f, 1.0f, 0.6f});
 
     // Running effects: an icon with a bar for the time left, right to left before the help hint.
     const float icon = 44.0f;
@@ -1116,7 +904,7 @@ void Game::drawHud() const {
             continue;
         }
         right -= icon;
-        gfx::drawImage(*powerUpImages_[static_cast<int>(kEffectIcons[effect])], {right, iconY, icon, icon});
+        gfx::drawImage(*art_.powerUpImages[static_cast<int>(kEffectIcons[effect])], {right, iconY, icon, icon});
         gfx::fillRect({right, iconY + icon + 6.0f, icon, 5.0f}, {1.0f, 1.0f, 1.0f, 0.2f});
         gfx::fillRect({right, iconY + icon + 6.0f, icon * left / kEffectSeconds[effect], 5.0f}, kWhite);
         right -= 16.0f;
@@ -1129,7 +917,7 @@ void Game::drawHelp() const {
     gfx::fillRect(panel, {0.13f, 0.09f, 0.05f, 0.96f});
 
     auto centred = [&](const std::string& text, float y, float size, const gfx::Color& color) {
-        font_->draw(text, panel.x + (panel.w - font_->width(text, size)) * 0.5f, y, size, color);
+        art_.font->draw(text, panel.x + (panel.w - art_.font->width(text, size)) * 0.5f, y, size, color);
     };
     centred("Brake The Bricks 2.0", panel.y + 30.0f, 66.0f, kMessageColor);
     centred("Left / Right - Move    Enter - Start / Pause", panel.y + 115.0f, 33.0f, kWhite);
@@ -1140,10 +928,10 @@ void Game::drawHelp() const {
     for (int kind = 0; kind < kPowerUpKindCount; ++kind) {
         const float x = panel.x + 80.0f + (kind / 4) * 560.0f;
         const float y = panel.y + 240.0f + (kind % 4) * rowHeight;
-        gfx::drawImage(*powerUpImages_[kind], {x, y, icon, icon});
+        gfx::drawImage(*art_.powerUpImages[kind], {x, y, icon, icon});
         const auto powerUp = static_cast<PowerUpKind>(kind);
-        font_->draw(powerUpName(powerUp), x + icon + 24.0f, y - 8.0f, 44.0f, kMessageColor);
-        font_->draw(powerUpDescription(powerUp), x + icon + 24.0f, y + 40.0f, 33.0f, kWhite);
+        art_.font->draw(powerUpName(powerUp), x + icon + 24.0f, y - 8.0f, 44.0f, kMessageColor);
+        art_.font->draw(powerUpDescription(powerUp), x + icon + 24.0f, y + 40.0f, 33.0f, kWhite);
     }
 
     centred("Debug: Q clear level, W/E paddle size, R random power-up, 1-8 drop power-up", panel.y + 787.0f, 22.0f,

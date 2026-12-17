@@ -2,6 +2,8 @@
 
 namespace btb {
 
+constexpr float kPi = 3.14159265358979f;
+
 // The playing field matches the Full HD background, in pixels.
 constexpr float kFieldWidth = 1920.0f;
 constexpr float kFieldHeight = 1080.0f;
