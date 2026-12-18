@@ -29,11 +29,15 @@ PowerUp PowerUp::make(float x, float y, PowerUpKind kind) {
     return {std::clamp(x, kWallLeft + kRadius, kWallRight - kRadius), y, randomFloat(300.0f, 450.0f), kind};
 }
 
-PowerUp PowerUp::makeRandom(float x, float y) {
-    int roll = randomInt(std::accumulate(kWeights.begin(), kWeights.end(), 0));
+PowerUp PowerUp::makeRandom(float x, float y, bool allowMultiball) {
+    std::array<int, kPowerUpKindCount> weights = kWeights;
+    if (!allowMultiball) {
+        weights[static_cast<int>(PowerUpKind::Multiball)] = 0;
+    }
+    int roll = randomInt(std::accumulate(weights.begin(), weights.end(), 0));
     int kind = 0;
-    while (roll >= kWeights[kind]) {
-        roll -= kWeights[kind];
+    while (roll >= weights[kind]) {
+        roll -= weights[kind];
         ++kind;
     }
     return make(x, y, static_cast<PowerUpKind>(kind));

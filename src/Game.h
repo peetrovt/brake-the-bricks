@@ -60,6 +60,8 @@ private:
     void step(int moveDirection);
     void moveBalls(float seconds);
     void moveLasers(float seconds);
+    // Never a Multiball while there are several balls or another Multiball is falling.
+    void dropRandomPowerUp(float x, float y);
     void movePowerUps(float seconds);
     void updateEffects(float seconds);
     // Damages brick `index`, plays its animations and returns true if it was destroyed (and removed).

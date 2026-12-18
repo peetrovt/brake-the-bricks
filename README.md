@@ -74,7 +74,7 @@ in turn.
 | Power-up | Effect |
 | --- | --- |
 | Extra life | +1 life |
-| Multiball | Every ball splits into 3 (up to 24 balls) |
+| Multiball | Every ball splits into 3. Another one can't drop while several balls are in play or a Multiball is already falling |
 | Expand / Shrink | Paddle one size wider / narrower (176, 256, 352 px) until a life is lost |
 | Laser | 12 s: Space shoots a laser from the middle of the paddle |
 | Fireball | 8 s: balls smash through breakable bricks without bouncing |

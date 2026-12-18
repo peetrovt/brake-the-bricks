@@ -19,7 +19,8 @@ struct PowerUp {
 
     static PowerUp make(float x, float y, PowerUpKind kind);
     // A random kind; helpful power-ups are more likely than harmful ones.
-    static PowerUp makeRandom(float x, float y);
+    // Without `allowMultiball` the other kinds share its chance.
+    static PowerUp makeRandom(float x, float y, bool allowMultiball);
 
     Rect rect() const { return {x - kRadius, y - kRadius, 2.0f * kRadius, 2.0f * kRadius}; }
 };

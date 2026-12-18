@@ -325,8 +325,7 @@ void Game::onKeyPress(int key) {
             state_.player.grow();
             break;
         case GLFW_KEY_R:
-            state_.powerUps.push_back(PowerUp::makeRandom(state_.player.centerX(), Player::kTop - 400.0f));
-            playSound(Sound::PowerUpSpawn, state_.player.centerX());
+            dropRandomPowerUp(state_.player.centerX(), Player::kTop - 400.0f);
             break;
         default:
             // 1, 2, 3... drop each power-up kind in turn.
@@ -526,8 +525,7 @@ bool Game::hitBrick(size_t index, bool smash, float fromX, float fromY) {
     }
     visuals_.shakeScreen(type == BrickType::Gold ? kShakeGold : kShakeBrick);
     if (type == BrickType::Jade) {
-        state_.powerUps.push_back(PowerUp::makeRandom(x, y));
-        playSound(Sound::PowerUpSpawn, x);
+        dropRandomPowerUp(x, y);
     }
     return true;
 }
@@ -546,6 +544,14 @@ void Game::moveLasers(float seconds) {
         }
         it = gone ? state_.lasers.erase(it) : it + 1;
     }
+}
+
+void Game::dropRandomPowerUp(float x, float y) {
+    const bool multiballFalling =
+        std::any_of(state_.powerUps.begin(), state_.powerUps.end(),
+                    [](const PowerUp& powerUp) { return powerUp.kind == PowerUpKind::Multiball; });
+    state_.powerUps.push_back(PowerUp::makeRandom(x, y, state_.balls.size() <= 1 && !multiballFalling));
+    playSound(Sound::PowerUpSpawn, x);
 }
 
 void Game::movePowerUps(float seconds) {
