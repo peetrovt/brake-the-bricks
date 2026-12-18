@@ -65,6 +65,7 @@ private:
     // Damages brick `index`, plays its animations and returns true if it was destroyed (and removed).
     // (fromX, fromY) is where the blow came from, outside the brick.
     bool hitBrick(size_t index, bool smash, float fromX, float fromY);
+    // Space during play: launches the balls a sticky paddle holds, if any, and otherwise shoots the laser.
     void fire();
     // Returns true if any ball was stuck to the paddle.
     bool releaseStuckBalls();

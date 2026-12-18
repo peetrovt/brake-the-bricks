@@ -14,7 +14,8 @@ namespace {
 
 constexpr const char* kSaveHeader = "brake-the-bricks-save";
 constexpr const char* kBestScoreFile = "best.txt";
-constexpr int kSaveVersion = 1;
+constexpr int kSaveVersion = 2;
+constexpr int kEffectsInVersion1 = 3;  // before the sticky paddle
 
 }  // namespace
 
@@ -110,7 +111,7 @@ std::optional<GameState> SaveFile::load() const {
     };
 
     int version = 0;
-    if (!(expect(kSaveHeader) && in >> version) || version != kSaveVersion) {
+    if (!(expect(kSaveHeader) && in >> version) || version < 1 || version > kSaveVersion) {
         return std::nullopt;
     }
     int state = 0;
@@ -129,8 +130,9 @@ std::optional<GameState> SaveFile::load() const {
     expect("score") && in >> score;
     expect("paddle") && in >> paddleX >> paddleSize;
     if (expect("effects")) {
-        for (float& seconds : effects) {
-            in >> seconds;
+        const int saved = version == 1 ? kEffectsInVersion1 : kEffectCount;
+        for (int effect = 0; effect < saved; ++effect) {
+            in >> effects[effect];
         }
     }
     expect("laser_cooldown") && in >> laserCooldown;

@@ -22,11 +22,11 @@ enum class Phase {
     Won,
 };
 
-// Power-ups that last for a while.
-enum class Effect { Fireball, Laser, Slow };
-constexpr int kEffectCount = 3;
+// Power-ups that last for a while. Saved in this order: add new ones at the end and raise the save version.
+enum class Effect { Fireball, Laser, Slow, Sticky };
+constexpr int kEffectCount = 4;
 // In Effect order: how long each lasts.
-constexpr std::array<float, kEffectCount> kEffectSeconds = {12.0f, 12.0f, 10.0f};
+constexpr std::array<float, kEffectCount> kEffectSeconds = {12.0f, 12.0f, 10.0f, 15.0f};
 
 struct Laser {
     static constexpr float kSpeed = 1500.0f;

@@ -449,6 +449,10 @@ void Game::moveBalls(float seconds) {
                 visuals_.spawn(*art_.impactSpark, ball.x, paddle.y);
                 playSound(Sound::PaddleHit, ball.x);
                 aimFromPaddle(ball, offset, state_.player);
+                if (state_.active(Effect::Sticky)) {
+                    ball.stuck = true;  // until Space, even if the effect runs out first
+                    ball.stuckOffset = offset;
+                }
             } else {
                 // Caught by the end of the paddle, too low to bounce up: knock it sideways.
                 ball.dx = std::copysign(std::abs(ball.dx), offset);
@@ -596,6 +600,7 @@ void Game::applyPowerUp(const PowerUp& powerUp) {
                         break;
                     }
                     Ball copy = ball;
+                    copy.stuck = false;  // a held ball stays, and its copies fly off
                     copy.rotate(angle);
                     added.push_back(copy);
                 }
@@ -618,6 +623,9 @@ void Game::applyPowerUp(const PowerUp& powerUp) {
         case PowerUpKind::Slow:
             state_.effectSeconds[static_cast<int>(Effect::Slow)] = kEffectSeconds[static_cast<int>(Effect::Slow)];
             break;
+        case PowerUpKind::Sticky:
+            state_.effectSeconds[static_cast<int>(Effect::Sticky)] = kEffectSeconds[static_cast<int>(Effect::Sticky)];
+            break;
         case PowerUpKind::Bonus:
             state_.score += 500;
             break;
@@ -625,6 +633,10 @@ void Game::applyPowerUp(const PowerUp& powerUp) {
 }
 
 void Game::fire() {
+    if (releaseStuckBalls()) {
+        playSound(Sound::BallLaunch, state_.player.centerX());
+        return;
+    }
     if (state_.active(Effect::Laser) && state_.laserCooldown <= 0.0f) {
         state_.lasers.push_back({state_.player.centerX(), Player::kTop - Laser::kHeight});
         state_.laserCooldown = kLaserCooldown;
@@ -641,8 +653,9 @@ bool Game::releaseStuckBalls() {
         ball.stuck = false;
         released = true;
         aimFromPaddle(ball, ball.stuckOffset, state_.player);
-        // Straight up would just bounce between the paddle and the ceiling.
-        if (std::abs(ball.dx) < 0.17f) {
+        // Straight up would just bounce between the paddle and the ceiling. Only for a new ball, which sits in the
+        // middle: one caught by a sticky paddle goes where the player aims it.
+        if (ball.stuckOffset == 0.0f && std::abs(ball.dx) < 0.17f) {
             ball.setAngle((randomInt(2) == 0 ? -1.0f : 1.0f) * randomFloat(0.26f, 0.52f));
         }
     }

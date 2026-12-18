@@ -20,6 +20,7 @@ constexpr std::array<int, kPowerUpKindCount> kWeights = {
     2,  // Fireball
     3,  // Slow
     4,  // Bonus
+    3,  // Sticky
 };
 
 }  // namespace
@@ -56,6 +57,8 @@ const char* powerUpName(PowerUpKind kind) {
             return "Slow";
         case PowerUpKind::Bonus:
             return "+500";
+        case PowerUpKind::Sticky:
+            return "Sticky";
     }
     return "";
 }
@@ -78,6 +81,8 @@ const char* powerUpDescription(PowerUpKind kind) {
             return "Slower balls";
         case PowerUpKind::Bonus:
             return "500 points";
+        case PowerUpKind::Sticky:
+            return "Catch balls, Space launches";
     }
     return "";
 }

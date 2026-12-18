@@ -44,7 +44,7 @@ The field is 1920x1080. The window opens at 80% of the screen and keeps the aspe
 | --- | --- |
 | Left / Right | Move the paddle |
 | Enter | Start / pause / resume / next level |
-| Space | Launch, fire lasers |
+| Space | Launch balls, fire lasers |
 | H or F1 | Help |
 | M | Sound on / off |
 | F11 | Fullscreen |
@@ -55,7 +55,7 @@ The game also pauses when its window loses focus; press Enter to resume.
 The game is saved when you quit or pause. The next time it opens, choose **Continue** to pick it up where you left off or
 **New game** to start again from level 1. The best score is kept either way.
 
-Debug keys: Q clears the level, W/E shrinks/grows the paddle, R drops a random power-up, 1-8 drop each power-up
+Debug keys: Q clears the level, W/E shrinks/grows the paddle, R drops a random power-up, 1-9 drop each power-up
 in turn.
 
 ## Rules
@@ -79,6 +79,7 @@ in turn.
 | Laser | 12 s: Space shoots a laser from the middle of the paddle |
 | Fireball | 8 s: balls smash through breakable bricks without bouncing |
 | Slow | 10 s: balls at 65% speed |
+| Sticky | 15 s: the paddle catches balls. Move to line up the shot and press Space. Where the ball landed on the paddle sets its angle, and launching while moving tilts it. A held ball stays until launched |
 | Bonus | +500 points |
 
 Running effects are shown top right with a bar for the time left.

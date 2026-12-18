@@ -360,6 +360,19 @@
     ],
     "note": "Falling power-up tablet with light shimmer."
   },
+  "powerup_sticky": {
+    "file": "anim/powerup_sticky.png",
+    "frame_w": 64,
+    "frame_h": 64,
+    "frames": 12,
+    "fps": 15,
+    "loop": true,
+    "anchor": [
+      32,
+      32
+    ],
+    "note": "Falling power-up tablet with light shimmer."
+  },
   "laser_shot": {
     "file": "anim/laser_shot.png",
     "frame_w": 16,

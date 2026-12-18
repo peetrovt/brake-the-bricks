@@ -4,9 +4,9 @@
 
 namespace btb {
 
-// One per powerups/powerup_*.png in the art pack.
-enum class PowerUpKind { ExtraLife, Multiball, Expand, Shrink, Laser, Fireball, Slow, Bonus };
-constexpr int kPowerUpKindCount = 8;
+// One per powerups/powerup_*.png. The numbers are written to the save file: add new ones at the end.
+enum class PowerUpKind { ExtraLife, Multiball, Expand, Shrink, Laser, Fireball, Slow, Bonus, Sticky };
+constexpr int kPowerUpKindCount = 9;
 
 // A bonus orb that drops from a broken brick and takes effect when the paddle catches it.
 struct PowerUp {

@@ -30,7 +30,7 @@ All art is made for a **1920×1080** screen. Every PNG has transparency except `
 - **cracks/**: generic crack overlays (stage 1 and 2). Use these if you add brick types of your own.
 - **paddle/**: three paddle sizes: short 176, normal 256 and long 352 (all 48 px tall).
 - **ball/**: `ball.png` (32 px), `ball_glow.png` (96, additive) and `trail_particle.png`.
-- **powerups/**: 64×64 tablets: expand, shrink, multiball, slow, fireball, life, bonus (coin stack) and laser (eye of beams).
+- **powerups/**: 64×64 tablets: expand, shrink, multiball, slow, fireball, life, bonus (coin stack), laser (eye of beams) and sticky (ball held by goo on a paddle; added for this game, drawn on the pack's blank tablet).
 - **ui/**: `panel.png` (400×80 score/lives plaque), `banner.png` (960×240 for level clear / game over) and `life_icon.png`.
 - **anim/**: horizontal sprite strips. Frame size, frame count, fps, loop, anchor point and a usage note for each one are in **`atlas.json`**.
 

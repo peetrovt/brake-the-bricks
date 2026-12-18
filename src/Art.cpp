@@ -14,7 +14,7 @@ const char* brickTypeName(int type) {
 // In PowerUpKind order; names the files in powerups/ and anim/.
 const char* powerUpFile(int kind) {
     static const std::array<const char*, kPowerUpKindCount> names = {
-        "life", "multiball", "expand", "shrink", "laser", "fireball", "slow", "bonus",
+        "life", "multiball", "expand", "shrink", "laser", "fireball", "slow", "bonus", "sticky",
     };
     return names[kind];
 }

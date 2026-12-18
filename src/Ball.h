@@ -11,7 +11,7 @@ struct Ball {
     float y = 0.0f;
     float dx = 0.0f;  // unit direction; the speed is shared by all balls
     float dy = -1.0f;
-    bool stuck = true;  // rides on the paddle until launched
+    bool stuck = true;  // rides on the paddle until launched: at the start, or caught by a sticky paddle
     float stuckOffset = 0.0f;  // from the paddle centre
     float previousX = 0.0f;  // where it was before the last game step, to draw it smoothly between steps
     float previousY = 0.0f;

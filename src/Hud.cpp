@@ -16,7 +16,7 @@ constexpr float kBannerGrowSeconds = 0.35f;
 
 // In Effect order: the power-up whose icon shows it in the HUD.
 constexpr std::array<PowerUpKind, kEffectCount> kEffectIcons = {PowerUpKind::Fireball, PowerUpKind::Laser,
-                                                                PowerUpKind::Slow};
+                                                                PowerUpKind::Slow, PowerUpKind::Sticky};
 
 const gfx::Color kMessageColor{1.0f, 0.82f, 0.42f, 1.0f};
 const gfx::Color kHudColor{0.99f, 0.87f, 0.58f, 1.0f};
@@ -172,17 +172,18 @@ void Hud::drawHelp() const {
     centred("Space - Launch / Fire lasers    M - Sound    F11 - Fullscreen    Esc - Quit", panel.y + 155.0f, 33.0f, kWhite);
 
     const float icon = 64.0f;
-    const float rowHeight = 120.0f;
+    const float rowHeight = 108.0f;
+    const int rows = (kPowerUpKindCount + 1) / 2;
     for (int kind = 0; kind < kPowerUpKindCount; ++kind) {
-        const float x = panel.x + 80.0f + (kind / 4) * 560.0f;
-        const float y = panel.y + 240.0f + (kind % 4) * rowHeight;
+        const float x = panel.x + 80.0f + (kind / rows) * 560.0f;
+        const float y = panel.y + 240.0f + (kind % rows) * rowHeight;
         gfx::drawImage(*art_.powerUpImages[kind], {x, y, icon, icon});
         const auto powerUp = static_cast<PowerUpKind>(kind);
         art_.font->draw(powerUpName(powerUp), x + icon + 24.0f, y - 8.0f, 44.0f, kMessageColor);
         art_.font->draw(powerUpDescription(powerUp), x + icon + 24.0f, y + 40.0f, 33.0f, kWhite);
     }
 
-    centred("Debug: Q clear level, W/E paddle size, R random power-up, 1-8 drop power-up", panel.y + 787.0f, 22.0f,
+    centred("Debug: Q clear level, W/E paddle size, R random power-up, 1-9 drop power-up", panel.y + 787.0f, 22.0f,
             {1.0f, 1.0f, 1.0f, 0.6f});
     centred("H - Close help", panel.y + 817.0f, 22.0f, {1.0f, 1.0f, 1.0f, 0.6f});
 }
