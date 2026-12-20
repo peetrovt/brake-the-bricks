@@ -40,17 +40,22 @@ The field is 1920x1080. The window opens at 80% of the screen and keeps the aspe
 
 ## Controls
 
-| Key | Action |
-| --- | --- |
-| Left / Right | Move the paddle |
-| Enter | Start / pause / resume / next level |
-| Space | Launch balls, fire lasers |
-| H or F1 | Help |
-| M | Sound on / off |
-| F11 | Fullscreen |
-| Esc | Quit menu (asks before quitting) |
+| Keyboard | Mouse | Gamepad | Action |
+| --- | --- | --- | --- |
+| Left / Right | Move | Left stick or D-pad | Move the paddle |
+| Space | Left click | A | Launch balls, fire lasers |
+| Enter | Left click, except to pause | Start | Start / pause / resume / next level |
+| Arrows, then Enter | Point and click | Stick or D-pad, then A | Choose in a menu |
+| H or F1 | | Y | Help |
+| Esc | | Back | Quit menu (asks before quitting) |
+| M | | | Sound on / off |
+| F11 | | | Fullscreen |
 
-The game also pauses when its window loses focus; press Enter to resume.
+Use whichever you like at any time: the paddle follows the one used last. The further the stick is tilted, the faster the
+paddle goes. Any gamepad GLFW recognises works (button names are those of an Xbox controller); A also carries on from a
+pause or a finished level, and B closes the help and the quit menu.
+
+The game also pauses when its window loses focus; press Enter, click or press A to resume.
 
 The game is saved when you quit or pause. The next time it opens, choose **Continue** to pick it up where you left off or
 **New game** to start again from level 1. The best score is kept either way.
@@ -86,7 +91,8 @@ Running effects are shown top right with a bar for the time left.
 
 ## Layout
 
-- `src/Game.*`: the rules: game states, collisions, power-ups, scoring, plus input and choosing the sounds
+- `src/Game.*`: the rules: game states, collisions, power-ups, scoring, plus key presses and choosing the sounds
+- `src/Controls.*`: reads the arrow keys, mouse and gamepads
 - `src/GameState.h`: the data the rules work on, which is what gets saved
 - `src/SaveFile.*`: reads and writes the saved game and the best score
 - `src/View.*`: draws the field: room, bricks, paddle, balls

@@ -30,6 +30,9 @@ public:
     // Keeps a reference to `art`.
     explicit Hud(const Art& art) : art_(art) {}
 
+    // The menu choice at a point on the field, or -1.
+    static int menuChoiceAt(float x, float y);
+
     // `bannerSeconds` is the time since the current message appeared.
     void draw(const GameState& state, const Screen& screen, float bannerSeconds) const;
 

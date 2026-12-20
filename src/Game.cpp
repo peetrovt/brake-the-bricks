@@ -29,6 +29,9 @@ constexpr int kMaxStepsPerUpdate = 60;
 // Extra points for a gold brick, on top of the usual 10.
 constexpr int kGoldBonus = 50;
 
+// How long a level's or game's end is shown before a click or A, which also fires lasers, can dismiss it.
+constexpr float kBannerHoldSeconds = 0.8f;
+
 constexpr float kBallLostY = 1040.0f;
 
 constexpr float kShakeBrick = 4.0f;
@@ -339,7 +342,66 @@ void Game::onKeyPress(int key) {
     }
 }
 
-void Game::update(double seconds, int moveDirection) {
+void Game::onMainButton() {
+    if (screen_.helpVisible) {
+        onKeyPress(GLFW_KEY_H);
+        return;
+    }
+    if (screen_.menu == Menu::None) {
+        switch (state_.phase) {
+            case Phase::Ready:
+            case Phase::LifeLost:
+            case Phase::Playing:
+                onKeyPress(GLFW_KEY_SPACE);
+                return;
+            case Phase::LevelComplete:
+            case Phase::GameOver:
+            case Phase::Won:
+                if (visuals_.bannerSeconds() < kBannerHoldSeconds) {
+                    return;  // probably still meant as a shot
+                }
+                break;
+            case Phase::Paused:
+                break;
+        }
+    }
+    onKeyPress(GLFW_KEY_ENTER);
+}
+
+void Game::onBackButton() {
+    if (screen_.helpVisible || screen_.menu == Menu::Quit) {
+        onKeyPress(GLFW_KEY_ESCAPE);
+    }
+}
+
+void Game::onMouseMove(float x, float y) {
+    if (screen_.menu == Menu::None) {
+        return;
+    }
+    const int choice = Hud::menuChoiceAt(x, y);
+    if (choice != -1 && choice != screen_.menuChoice) {
+        screen_.menuChoice = choice;
+        playSound(Sound::UiHover);
+    }
+}
+
+void Game::onClick(float x, float y) {
+    if (screen_.menu != Menu::None) {
+        const int choice = Hud::menuChoiceAt(x, y);
+        if (choice == -1) {
+            return;
+        }
+        screen_.menuChoice = choice;
+    }
+    onMainButton();
+}
+
+bool Game::paddleMoves() const {
+    return !screen_.helpVisible && screen_.menu == Menu::None &&
+           (state_.phase == Phase::Ready || state_.phase == Phase::LifeLost || state_.phase == Phase::Playing);
+}
+
+void Game::update(double seconds, const PaddleInput& input) {
     if (screen_.helpVisible || screen_.menu != Menu::None) {
         return;
     }
@@ -351,7 +413,7 @@ void Game::update(double seconds, int moveDirection) {
     while (pendingSeconds_ >= kStepSeconds && steps < kMaxStepsPerUpdate) {
         pendingSeconds_ -= kStepSeconds;
         ++steps;
-        step(moveDirection);
+        step(input);
     }
     if (steps == kMaxStepsPerUpdate) {
         pendingSeconds_ = 0.0;
@@ -362,19 +424,27 @@ void Game::update(double seconds, int moveDirection) {
     }
 }
 
-void Game::step(int moveDirection) {
+void Game::movePaddle(const PaddleInput& input, float seconds) {
+    if (input.direction == 0.0f && input.targetX) {
+        state_.player.moveTowards(*input.targetX, seconds);
+    } else {
+        state_.player.move(input.direction, seconds);
+    }
+}
+
+void Game::step(const PaddleInput& input) {
     const float seconds = static_cast<float>(kStepSeconds);
     rememberPositions();
     switch (state_.phase) {
         case Phase::Ready:
         case Phase::LifeLost:
-            state_.player.move(moveDirection, seconds);
+            movePaddle(input, seconds);
             for (Ball& ball : state_.balls) {
                 followPaddle(ball, state_.player);
             }
             break;
         case Phase::Playing:
-            state_.player.move(moveDirection, seconds);
+            movePaddle(input, seconds);
             moveBalls(seconds);
             if (state_.balls.empty()) {
                 loseLife();

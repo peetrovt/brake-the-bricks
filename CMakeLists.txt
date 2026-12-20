@@ -58,6 +58,7 @@ add_executable(brake_the_bricks
     src/Audio.cpp
     src/Ball.cpp
     src/Brick.cpp
+    src/Controls.cpp
     src/Game.cpp
     src/Hud.cpp
     src/Level.cpp

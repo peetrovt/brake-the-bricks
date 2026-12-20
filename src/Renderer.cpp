@@ -165,6 +165,14 @@ void beginFrame(int framebufferWidth, int framebufferHeight) {
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }
 
+Point toField(double windowX, double windowY, int windowWidth, int windowHeight) {
+    const float width = static_cast<float>(std::max(windowWidth, 1));
+    const float height = static_cast<float>(std::max(windowHeight, 1));
+    const float scale = std::min(width / kVirtualWidth, height / kVirtualHeight);
+    return {(static_cast<float>(windowX) - width * 0.5f) / scale + kVirtualWidth * 0.5f,
+            (static_cast<float>(windowY) - height * 0.5f) / scale + kVirtualHeight * 0.5f};
+}
+
 void fillRect(const Rect& rect, const Color& c) {
     color(c);
     glBegin(GL_QUADS);

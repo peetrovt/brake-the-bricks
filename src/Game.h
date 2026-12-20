@@ -10,10 +10,17 @@
 #include "Visuals.h"
 
 #include <array>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace btb {
+
+// How the player is moving the paddle.
+struct PaddleInput {
+    float direction = 0.0f;        // -1 (left) to 1 (right), from the arrow keys or a gamepad
+    std::optional<float> targetX;  // where the mouse wants the paddle's centre; used while direction is 0
+};
 
 class Game {
 public:
@@ -31,13 +38,24 @@ public:
 
     // `key` is a GLFW key code.
     void onKeyPress(int key);
+    // The left mouse button and a gamepad's A: confirms in a menu, launches or fires during play and
+    // otherwise carries on, like Enter.
+    void onMainButton();
+    // A gamepad's B: closes the help or the quit menu.
+    void onBackButton();
+    // Positions on the field, in its pixels.
+    void onMouseMove(float x, float y);
+    void onClick(float x, float y);
     // Pauses the game if it is being played (and saves it); does nothing otherwise.
     void pause();
-    // Advances the game by `seconds` of real time. `moveDirection` is -1, 0 or 1 from the arrow keys held.
-    void update(double seconds, int moveDirection);
+    // Advances the game by `seconds` of real time.
+    void update(double seconds, const PaddleInput& input);
     void draw() const;
     // True once the player has chosen Quit in the menu that Esc opens.
     bool quitRequested() const { return quitRequested_; }
+    bool menuOpen() const { return screen_.menu != Menu::None; }
+    // Whether the player can move the paddle now.
+    bool paddleMoves() const;
 
 private:
     // In the order of kSoundFiles in Game.cpp.
@@ -57,7 +75,8 @@ private:
     // Clears power-ups and puts a single ball on a normal-sized paddle.
     void resetPaddleAndBall();
     void launch();
-    void step(int moveDirection);
+    void step(const PaddleInput& input);
+    void movePaddle(const PaddleInput& input, float seconds);
     void moveBalls(float seconds);
     void moveLasers(float seconds);
     // Never a Multiball while there are several balls or another Multiball is falling.

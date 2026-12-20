@@ -3,6 +3,7 @@
 #include "GameConstants.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace btb {
 
@@ -12,14 +13,29 @@ void Player::reset() {
     velocity_ = 0.0f;
 }
 
-void Player::move(int direction, float seconds) {
+void Player::move(float direction, float seconds) {
     // Push force minus friction drag; the two balance at kSpeed.
     const float push = direction * kSpeed * kFriction;
     velocity_ += (push - kFriction * velocity_) * seconds;
-    if (direction == 0) {
+    if (direction == 0.0f) {
         velocity_ = 0.0f;  // letting go of the key stops the paddle at once
     }
     centerX_ += velocity_ * seconds;
+    keepInsideField();
+}
+
+void Player::moveTowards(float targetX, float seconds) {
+    const float half = width() * 0.5f;
+    const float distance = std::clamp(targetX, kWallLeft + half, kWallRight - half) - centerX_;
+    if (std::abs(distance) < 0.5f) {
+        centerX_ += distance;
+        velocity_ = 0.0f;
+    } else {
+        // Not straight there: the mouse is read once a frame, and jumping would make the speed, which
+        // tilts the ball, come in bursts.
+        velocity_ = std::clamp(distance * kFollowRate, -kFollowSpeed, kFollowSpeed);
+        centerX_ += velocity_ * seconds;
+    }
     keepInsideField();
 }
 

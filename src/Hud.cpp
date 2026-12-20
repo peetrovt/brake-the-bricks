@@ -18,6 +18,12 @@ constexpr float kBannerGrowSeconds = 0.35f;
 constexpr std::array<PowerUpKind, kEffectCount> kEffectIcons = {PowerUpKind::Fireball, PowerUpKind::Laser,
                                                                 PowerUpKind::Slow, PowerUpKind::Sticky};
 
+constexpr gfx::Rect kMenuPanel{660.0f, 330.0f, 600.0f, 420.0f};
+
+gfx::Rect menuButton(int choice) {
+    return {kMenuPanel.x + 100.0f, kMenuPanel.y + 190.0f + choice * 90.0f, kMenuPanel.w - 200.0f, 70.0f};
+}
+
 const gfx::Color kMessageColor{1.0f, 0.82f, 0.42f, 1.0f};
 const gfx::Color kHudColor{0.99f, 0.87f, 0.58f, 1.0f};
 const gfx::Color kWhite{1.0f, 1.0f, 1.0f, 1.0f};
@@ -48,8 +54,18 @@ void Hud::draw(const GameState& state, const Screen& screen, float bannerSeconds
     }
 }
 
+int Hud::menuChoiceAt(float x, float y) {
+    for (int i = 0; i < 2; ++i) {
+        const gfx::Rect button = menuButton(i);
+        if (x >= button.x && x < button.x + button.w && y >= button.y && y < button.y + button.h) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 void Hud::drawMenu(const GameState& state, const Screen& screen) const {
-    const gfx::Rect panel{660.0f, 330.0f, 600.0f, 420.0f};
+    const gfx::Rect& panel = kMenuPanel;
     gfx::fillRect({0.0f, 0.0f, kFieldWidth, kFieldHeight}, {0.0f, 0.0f, 0.0f, 0.55f});
     gfx::fillRect(panel, {0.13f, 0.09f, 0.05f, 0.96f});
 
@@ -69,7 +85,7 @@ void Hud::drawMenu(const GameState& state, const Screen& screen) const {
 
     const char* options[] = {start ? "Continue" : "Resume", start ? "New game" : "Quit"};
     for (int i = 0; i < 2; ++i) {
-        const gfx::Rect button{panel.x + 100.0f, panel.y + 190.0f + i * 90.0f, panel.w - 200.0f, 70.0f};
+        const gfx::Rect button = menuButton(i);
         const bool selected = i == screen.menuChoice;
         gfx::fillRect(button, selected ? gfx::Color{0.45f, 0.32f, 0.15f, 1.0f} : gfx::Color{1.0f, 1.0f, 1.0f, 0.08f});
         const float size = 42.0f;
@@ -169,7 +185,9 @@ void Hud::drawHelp() const {
     };
     centred("Brake The Bricks 2.0", panel.y + 30.0f, 66.0f, kMessageColor);
     centred("Left / Right - Move    Enter - Start / Pause", panel.y + 115.0f, 33.0f, kWhite);
-    centred("Space - Launch / Fire lasers    M - Sound    F11 - Fullscreen    Esc - Quit", panel.y + 155.0f, 33.0f, kWhite);
+    centred("Space - Launch / Fire lasers    M - Sound    F11 - Fullscreen    Esc - Quit", panel.y + 151.0f, 33.0f, kWhite);
+    centred("Mouse: move, click - Launch / Fire    Gamepad: stick, A - Launch / Fire, Start - Pause", panel.y + 187.0f,
+            30.0f, kWhite);
 
     const float icon = 64.0f;
     const float rowHeight = 108.0f;

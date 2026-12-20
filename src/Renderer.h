@@ -16,7 +16,13 @@ struct Rect {
     float x, y, w, h;
 };
 
+struct Point {
+    float x, y;
+};
+
 void beginFrame(int framebufferWidth, int framebufferHeight);
+// Where a position in the window falls on the virtual screen; outside it for the letterbox bars and beyond.
+Point toField(double windowX, double windowY, int windowWidth, int windowHeight);
 
 void fillRect(const Rect& rect, const Color& color);
 void fillCircle(float cx, float cy, float radius, const Color& color);

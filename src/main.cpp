@@ -1,3 +1,4 @@
+#include "Controls.h"
 #include "Game.h"
 #include "GameConstants.h"
 #include "Renderer.h"
@@ -114,6 +115,16 @@ void toggleFullscreen(GLFWwindow* window) {
     glfwSetWindowMonitor(window, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
 }
 
+// What the window's callbacks talk to.
+struct Input {
+    btb::Game& game;
+    btb::Controls& controls;
+};
+
+Input& inputOf(GLFWwindow* window) {
+    return *static_cast<Input*>(glfwGetWindowUserPointer(window));
+}
+
 void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int /*mods*/) {
     if (action != GLFW_PRESS) {
         return;
@@ -122,14 +133,18 @@ void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int /*mods
         toggleFullscreen(window);
         return;
     }
-    static_cast<btb::Game*>(glfwGetWindowUserPointer(window))->onKeyPress(key);
+    inputOf(window).game.onKeyPress(key);
 }
 
-// Switching to another window pauses the game; it waits for Enter when the player comes back.
-void onFocus(GLFWwindow* window, int focused) {
-    if (!focused) {
-        static_cast<btb::Game*>(glfwGetWindowUserPointer(window))->pause();
+void onMouseButton(GLFWwindow* window, int button, int action, int /*mods*/) {
+    if (button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS) {
+        inputOf(window).controls.onClick();
     }
+}
+
+// Switching to another window pauses the game; it waits for the player to resume it.
+void onFocus(GLFWwindow* window, int focused) {
+    inputOf(window).controls.onFocus(focused == GLFW_TRUE);
 }
 
 }  // namespace
@@ -165,26 +180,23 @@ int main() {
     int exitCode = 0;
     try {
         btb::Game game(findDataDir(), findSavePath());
-        glfwSetWindowUserPointer(window, &game);
+        btb::Controls controls(window, game);
+        Input input{game, controls};
+        glfwSetWindowUserPointer(window, &input);
         glfwSetKeyCallback(window, onKey);
+        glfwSetMouseButtonCallback(window, onMouseButton);
         glfwSetWindowFocusCallback(window, onFocus);
 
         double last = glfwGetTime();
         while (!glfwWindowShouldClose(window)) {
             glfwPollEvents();
+            const btb::PaddleInput paddle = controls.poll();
             if (game.quitRequested()) {
                 break;
             }
 
             double now = glfwGetTime();
-            int direction = 0;
-            if (glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS) {
-                --direction;
-            }
-            if (glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS) {
-                ++direction;
-            }
-            game.update(now - last, direction);
+            game.update(now - last, paddle);
             last = now;
 
             int framebufferWidth = 0;
@@ -195,6 +207,7 @@ int main() {
             glfwSwapBuffers(window);
         }
         glfwSetKeyCallback(window, nullptr);
+        glfwSetMouseButtonCallback(window, nullptr);
         glfwSetWindowFocusCallback(window, nullptr);
         game.save();
     } catch (const std::exception& error) {
