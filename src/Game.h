@@ -103,6 +103,8 @@ private:
 
     // Remembers where the paddle and balls are, so draw() can place them between this and the next step.
     void rememberPositions();
+    // Shortcuts for testing, only in debug builds.
+    void onDebugKey(int key);
     void openMenu(Menu menu);
     void onMenuKey(int key);
     void chooseFromMenu();

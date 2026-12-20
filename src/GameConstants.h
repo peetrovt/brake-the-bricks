@@ -2,6 +2,13 @@
 
 namespace btb {
 
+// Whether the keys that help with testing work. CMake defines NDEBUG in every build type but Debug.
+#ifdef NDEBUG
+constexpr bool kDebugKeys = false;
+#else
+constexpr bool kDebugKeys = true;
+#endif
+
 constexpr float kPi = 3.14159265358979f;
 
 // The playing field matches the Full HD background, in pixels.

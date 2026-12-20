@@ -201,8 +201,10 @@ void Hud::drawHelp() const {
         art_.font->draw(powerUpDescription(powerUp), x + icon + 24.0f, y + 40.0f, 33.0f, kWhite);
     }
 
-    centred("Debug: Q clear level, W/E paddle size, R random power-up, 1-9 drop power-up", panel.y + 787.0f, 22.0f,
-            {1.0f, 1.0f, 1.0f, 0.6f});
+    if (kDebugKeys) {
+        centred("Debug: Q clear level, W/E paddle size, R random power-up, 1-9 drop power-up", panel.y + 787.0f, 22.0f,
+                {1.0f, 1.0f, 1.0f, 0.6f});
+    }
     centred("H - Close help", panel.y + 817.0f, 22.0f, {1.0f, 1.0f, 1.0f, 0.6f});
 }
 

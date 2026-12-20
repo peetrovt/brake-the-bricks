@@ -316,7 +316,16 @@ void Game::onKeyPress(int key) {
             }
             break;
 
-        // Debug keys.
+        default:
+            if (kDebugKeys) {
+                onDebugKey(key);
+            }
+            break;
+    }
+}
+
+void Game::onDebugKey(int key) {
+    switch (key) {
         case GLFW_KEY_Q:
             state_.bricks.erase(std::remove_if(state_.bricks.begin(), state_.bricks.end(), [](const Brick& b) { return !b.unbreakable(); }),
                           state_.bricks.end());
