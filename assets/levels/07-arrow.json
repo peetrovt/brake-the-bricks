@@ -1,0 +1,16 @@
+{
+  "name": "Arrow",
+  "ballSpeed": 840,
+  "bricks": [
+    "S",
+    "SJS",
+    "SSJSS",
+    "SSS$SSS",
+    "SJSSLSSJS",
+    "JSGSLSLSGSJ",
+    "LGLSSS$SSSLGL",
+    "SSS",
+    "GJG",
+    "SSS"
+  ]
+}

@@ -26,8 +26,8 @@ struct Brick {
     int hitsLeft;
     float hitSeconds = -1.0f;  // time since the last hit that did not break it; negative when not animating
 
-    // `toughPercent` and `metalPercent` are the chances of a multi-hit brick and of an obsidian brick.
-    static Brick make(float x, float y, int toughPercent, int metalPercent);
+    // An undamaged brick. `variant` is below brickVariants(type).
+    static Brick make(float x, float y, BrickType type, int variant);
 
     // Returns true when the hit destroys the brick. `smash` (fireball) breaks tough bricks at once.
     bool hit(bool smash);

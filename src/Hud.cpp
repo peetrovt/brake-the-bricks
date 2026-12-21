@@ -1,7 +1,5 @@
 #include "Hud.h"
 
-#include "Level.h"
-
 #include <algorithm>
 #include <array>
 
@@ -45,7 +43,7 @@ void Hud::draw(const GameState& state, const Screen& screen, float bannerSeconds
     } else if (state.phase != Phase::Playing && !screen.message.empty()) {
         drawMessage(screen.message);
     }
-    drawPanels(state, screen.bestScore);
+    drawPanels(state, screen);
     if (screen.helpVisible) {
         drawHelp();
     }
@@ -119,7 +117,7 @@ void Hud::drawBanner(const std::string& text, float bannerSeconds) const {
     art_.font->draw(text, (kFieldWidth - art_.font->width(text, size)) * 0.5f, kBannerCentreY - 0.57f * size, size, color);
 }
 
-void Hud::drawPanels(const GameState& state, int bestScore) const {
+void Hud::drawPanels(const GameState& state, const Screen& screen) const {
     const float size = 40.0f;
     const float spacing = 60.0f;
     const float textY = kPanelY + (kPanelHeight - size * 1.15f) * 0.5f;
@@ -139,7 +137,7 @@ void Hud::drawPanels(const GameState& state, int bestScore) const {
     const float scorePanel = panel(0);
     const std::string score = "Score: " + std::to_string(state.score);
     art_.font->draw(score, centred(scorePanel, art_.font->width(score, scoreSize)), scoreY, scoreSize, kHudColor);
-    const std::string best = "Best: " + std::to_string(bestScore);
+    const std::string best = "Best: " + std::to_string(screen.bestScore);
     art_.font->draw(best, centred(scorePanel, art_.font->width(best, bestSize)), scoreY + scoreSize * 1.15f, bestSize,
                 {kHudColor.r, kHudColor.g, kHudColor.b, 0.7f});
 
@@ -151,7 +149,7 @@ void Hud::drawPanels(const GameState& state, int bestScore) const {
     gfx::drawImage(*art_.lifeIcon, {livesX, kPanelY + (kPanelHeight - iconSize) * 0.5f, iconSize, iconSize});
     art_.font->draw(lives, livesX + iconSize + iconGap, textY, size, kHudColor);
 
-    const std::string level = "Level " + std::to_string(state.levelIndex + 1) + "/" + std::to_string(levels().size());
+    const std::string level = "Level " + std::to_string(state.levelIndex + 1) + "/" + std::to_string(screen.levelCount);
     art_.font->draw(level, centred(panel(2), art_.font->width(level, size)), textY, size, kHudColor);
 
     const std::string help = "H - Help";

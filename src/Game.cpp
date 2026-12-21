@@ -1,7 +1,6 @@
 #include "Game.h"
 
 #include "GameConstants.h"
-#include "Level.h"
 #include "Random.h"
 
 #include <GLFW/glfw3.h>
@@ -75,7 +74,13 @@ void followPaddle(Ball& ball, const Player& player) {
 }  // namespace
 
 Game::Game(const std::string& dataDir, std::string savePath)
-    : art_(dataDir), visuals_(art_), view_(art_), hud_(art_), saveFile_(std::move(savePath)) {
+    : art_(dataDir),
+      visuals_(art_),
+      view_(art_),
+      hud_(art_),
+      levels_(loadLevels(dataDir + "/assets/levels")),
+      saveFile_(std::move(savePath)) {
+    screen_.levelCount = static_cast<int>(levels_.size());
     screen_.bestScore = saveFile_.loadBestScore();
 
     static_assert(kSoundFiles.size() == kSoundCount, "one file per Game::Sound");
@@ -99,7 +104,7 @@ void Game::save() const {
 }
 
 bool Game::load() {
-    std::optional<GameState> saved = saveFile_.load();
+    std::optional<GameState> saved = saveFile_.load(static_cast<int>(levels_.size()));
     if (!saved) {
         return false;
     }
@@ -139,7 +144,7 @@ void Game::newGame() {
 }
 
 void Game::startLevel() {
-    state_.bricks = buildLevel(state_.levelIndex);
+    state_.bricks = buildLevel(levels_[state_.levelIndex]);
     visuals_.clearLevel();
     resetPaddleAndBall();
     pendingSeconds_ = 0.0;
@@ -465,7 +470,7 @@ void Game::step(const PaddleInput& input) {
             visuals_.updateTexts(seconds);
             if (levelCleared()) {
                 playSound(Sound::LevelComplete);
-                if (state_.levelIndex < static_cast<int>(levels().size()) - 1) {
+                if (state_.levelIndex < static_cast<int>(levels_.size()) - 1) {
                     ++state_.levelIndex;
                     showMessage(Phase::LevelComplete, "Level " + std::to_string(state_.levelIndex + 1));
                 } else {
@@ -761,7 +766,7 @@ void Game::loseLife() {
 }
 
 float Game::ballSpeed() const {
-    const float speed = levels()[state_.levelIndex].ballSpeed;
+    const float speed = levels_[state_.levelIndex].ballSpeed;
     return state_.active(Effect::Slow) ? speed * kSlowFactor : speed;
 }
 

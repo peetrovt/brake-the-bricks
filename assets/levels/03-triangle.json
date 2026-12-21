@@ -1,0 +1,13 @@
+{
+  "name": "Triangle",
+  "ballSpeed": 680,
+  "bricks": [
+    "SJSJSLSJSJS",
+    "SJSLSSLSJS",
+    "SJSSSSSJS",
+    "S$SJJS$S",
+    "SSSSSSS",
+    "JGSSGJ",
+    "JSSSJ"
+  ]
+}

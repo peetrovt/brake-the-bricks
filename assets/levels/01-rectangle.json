@@ -1,0 +1,10 @@
+{
+  "name": "Rectangle",
+  "ballSpeed": 600,
+  "bricks": [
+    "SSSSSSSSSSS",
+    "SJJSJSJSJJS",
+    "SSSJSSSJSSS",
+    "SSLSJSJSLSS"
+  ]
+}

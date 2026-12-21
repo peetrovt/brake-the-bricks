@@ -1,0 +1,16 @@
+{
+  "name": "Bars",
+  "ballSpeed": 900,
+  "bricks": [
+    "J$SSSSSSSSS$J",
+    "",
+    "G#LSSSSSSSL#G",
+    "SL$#LSSSL#$LS",
+    "",
+    "LLSSSJSJSSSLL",
+    "SSJSSLJLSSJSS",
+    "",
+    "LLSLSSSSSLSLL",
+    "$SGLS$S$SLGS$"
+  ]
+}

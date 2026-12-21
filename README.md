@@ -66,7 +66,8 @@ in turn.
 ## Rules
 
 - Ten levels: rectangle, wall, triangle, rhombus, hexagon, hourglass, arrow, cross, bars, fortress. The ball gets
-  faster each level.
+  faster each level. Every level has the same bricks each time it is played. The levels are files in
+  `assets/levels/`; see [its README](assets/levels/README.md) to change them or add your own.
 - Sandstone takes one hit, limestone two and granite three, showing cracks along the way. Jade always drops a
   power-up and gold is worth 50 extra points. Obsidian never breaks and is not needed to finish a level.
 - 10 points per broken brick, 5 per crack, 10 per caught power-up.
@@ -99,19 +100,21 @@ Running effects are shown top right with a bar for the time left.
 - `src/Hud.*`: draws the score panels, messages, menus and help
 - `src/Visuals.*`: particles, one-off animations, floating labels, screen shake
 - `src/Art.*`: loads the images, animations and font
-- `src/Level.*`: the ten brick layouts and per-level speed and brick mix
+- `src/Level.*`: reads the levels from `assets/levels/*.json` and lays out their bricks
 - `src/Ball.*`, `src/Player.*`, `src/Brick.*`, `src/PowerUp.*`: the game objects
 - `src/Animation.*`: horizontal sprite strips, with the frame data from `assets/atlas.json` passed in by `Art`
 - `src/Renderer.*`: OpenGL drawing, PNG textures, pixel font, TrueType fonts
 - `src/Audio.*`: loads the `.ogg` sounds and mixes them on the audio thread (silent if there is no sound device)
 - `assets/`: the Ancient Temple art pack
+- `assets/levels/`: the levels, one JSON file each
 - `assets/sounds/`: the sound effects and the looping temple ambience (Ogg Vorbis)
 - `third_party/miniaudio/`: `miniaudio.h` for audio output
 - `assets/fonts/`: Liberation Sans (Arial-compatible), used for all the game's text, and DejaVu Sans (see the `LICENSE-*.txt` files)
+- `third_party/nlohmann/`: `json.hpp` (nlohmann/json 3.12.0) for reading the level files
 - `third_party/stb/`: `stb_image.h` for PNG loading, `stb_truetype.h` for fonts, `stb_vorbis.c` for Ogg decoding
 
 ## Licence
 
 Copyright (C) 2026 peetrovt. Licensed under the GNU GPL v3 or later, see [LICENSE](LICENSE).
 
-`third_party/stb/` (MIT), `third_party/miniaudio/` (public domain / MIT-0) and `assets/fonts/` (SIL OFL 1.1 / DejaVu) keep their own licences.
+`third_party/stb/` (MIT), `third_party/nlohmann/` (MIT), `third_party/miniaudio/` (public domain / MIT-0) and `assets/fonts/` (SIL OFL 1.1 / DejaVu) keep their own licences.

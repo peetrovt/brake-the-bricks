@@ -1,0 +1,12 @@
+{
+  "name": "Wall",
+  "ballSpeed": 640,
+  "bricks": [
+    "$SSSSSSS$",
+    "JSJSSSJSJ",
+    "SSSSSSSSS",
+    "SSSSJSSSS",
+    "$SSSSSSS$",
+    "SLSSSSSLS"
+  ]
+}

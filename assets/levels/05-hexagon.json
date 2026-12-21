@@ -1,0 +1,14 @@
+{
+  "name": "Hexagon",
+  "ballSpeed": 760,
+  "bricks": [
+    "S$S$S",
+    "SSSLSSS",
+    "JLSSJSSLJ",
+    "SJLJ#S#JLJS",
+    "JJJ$SSS$JJJ",
+    "SSJSSSJSS",
+    "LSSJSSL",
+    "SSSSS"
+  ]
+}

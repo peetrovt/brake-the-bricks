@@ -1,0 +1,15 @@
+{
+  "name": "Rhombus",
+  "ballSpeed": 720,
+  "bricks": [
+    "L",
+    "S$$S",
+    "SSSLSSS",
+    "JSSSSSSSSJ",
+    "LS$SSLSLSS$SL",
+    "SSSS$$SSSS",
+    "SS#S#SS",
+    "SLLS",
+    "S"
+  ]
+}

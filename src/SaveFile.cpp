@@ -1,6 +1,5 @@
 #include "SaveFile.h"
 
-#include "Level.h"
 
 #include <cstddef>
 #include <filesystem>
@@ -85,7 +84,7 @@ void SaveFile::save(const GameState& state) const {
     std::filesystem::rename(temporary, path, error);
 }
 
-std::optional<GameState> SaveFile::load() const {
+std::optional<GameState> SaveFile::load(int levelCount) const {
     if (path_.empty()) {
         return std::nullopt;
     }
@@ -176,7 +175,7 @@ std::optional<GameState> SaveFile::load() const {
     const auto restored = static_cast<Phase>(state);
     const bool resumable = restored == Phase::Ready || restored == Phase::Playing || restored == Phase::Paused ||
                            restored == Phase::LifeLost || restored == Phase::LevelComplete;
-    if (!in || !resumable || level < 0 || level >= static_cast<int>(levels().size()) || lives < 1 || combo < 0 ||
+    if (!in || !resumable || level < 0 || level >= levelCount || lives < 1 || combo < 0 ||
         paddleSize < 0 || paddleSize > static_cast<int>(PaddleSize::Wide) ||
         (balls.empty() && restored != Phase::LevelComplete)) {
         return std::nullopt;

@@ -13,8 +13,8 @@ public:
     // An empty path turns saving off.
     explicit SaveFile(std::string path);
 
-    // Empty if the file is missing or not a valid save.
-    std::optional<GameState> load() const;
+    // Empty if the file is missing or not a valid save for a game of `levelCount` levels.
+    std::optional<GameState> load(int levelCount) const;
     // Writes the game in progress, or removes the file if the game is over and there is nothing to resume.
     void save(const GameState& state) const;
 

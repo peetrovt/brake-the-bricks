@@ -5,6 +5,7 @@
 #include "GameConstants.h"
 #include "GameState.h"
 #include "Hud.h"
+#include "Level.h"
 #include "SaveFile.h"
 #include "View.h"
 #include "Visuals.h"
@@ -25,7 +26,7 @@ struct PaddleInput {
 class Game {
 public:
     // Loads the art from `dataDir` (the folder holding assets ); the OpenGL context must be current.
-    // Throws std::runtime_error if an image is missing.
+    // The levels come from assets/levels. Throws std::runtime_error if an image is missing or a level is not valid.
     // If a game was saved at `savePath`, a menu offers to continue it or start a new one; an empty path turns
     // saving off.
     Game(const std::string& dataDir, std::string savePath);
@@ -116,6 +117,7 @@ private:
     Visuals visuals_;
     View view_;
     Hud hud_;
+    std::vector<Level> levels_;
     GameState state_;
     int trailSteps_ = 0;
 

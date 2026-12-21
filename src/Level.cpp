@@ -2,41 +2,147 @@
 
 #include "GameConstants.h"
 
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <nlohmann/json.hpp>
+#include <optional>
+#include <sstream>
+#include <stdexcept>
+
 namespace btb {
 namespace {
 
 constexpr float kTop = 180.0f;
+constexpr float kMinBallSpeed = 200.0f;
+constexpr float kMaxBallSpeed = 2000.0f;
+constexpr char kEmpty = '.';
+
+// The brick a cell stands for, or nothing for an empty cell or an unknown character.
+std::optional<BrickType> brickTypeOf(char cell) {
+    switch (cell) {
+        case 'S': return BrickType::Sandstone;
+        case 'L': return BrickType::Limestone;
+        case 'G': return BrickType::Granite;
+        case 'J': return BrickType::Jade;
+        case '$': return BrickType::Gold;
+        case '#': return BrickType::Obsidian;
+        default: return std::nullopt;
+    }
+}
 
 }  // namespace
 
-const std::vector<LevelInfo>& levels() {
-    // Rows hold at most 13 bricks, the width of the field. Rows whose length differs by an odd number
-    // are offset by half a brick, which gives the slanted edges of the triangle and the rhombus. A row of 0
-    // leaves an empty line. More than 10 rows would reach the on-screen messages.
-    static const std::vector<LevelInfo> all = {
-        {"rectangle", {11, 11, 11, 11}, 600.0f, 5, 0},
-        {"wall", {9, 9, 9, 9, 9, 9}, 640.0f, 10, 0},
-        {"triangle", {11, 10, 9, 8, 7, 6, 5}, 680.0f, 15, 0},
-        {"rhombus", {1, 4, 7, 10, 13, 10, 7, 4, 1}, 720.0f, 18, 2},
-        {"hexagon", {5, 7, 9, 11, 11, 9, 7, 5}, 760.0f, 22, 2},
-        {"hourglass", {13, 11, 9, 7, 5, 5, 7, 9, 11, 13}, 800.0f, 26, 3},
-        {"arrow", {1, 3, 5, 7, 9, 11, 13, 3, 3, 3}, 840.0f, 30, 3},
-        {"cross", {3, 3, 3, 13, 13, 13, 13, 3, 3, 3}, 870.0f, 34, 4},
-        {"bars", {13, 0, 13, 13, 0, 13, 13, 0, 13, 13}, 900.0f, 38, 4},
-        {"fortress", {13, 13, 13, 13, 13, 13, 13, 13, 13, 13}, 950.0f, 45, 5},
+Level parseLevel(const std::string& text, const std::string& fileName) {
+    auto fail = [&](const std::string& message) {
+        return std::runtime_error("Level " + fileName + ": " + message);
     };
-    return all;
+
+    nlohmann::json root;
+    try {
+        root = nlohmann::json::parse(text);
+    } catch (const nlohmann::json::parse_error& error) {
+        // what() starts with an id such as "[json.exception.parse_error.101] "; the rest gives the line and column.
+        std::string message = error.what();
+        message.erase(0, message.find("] ") == std::string::npos ? 0 : message.find("] ") + 2);
+        throw fail(message);
+    }
+    if (!root.is_object()) {
+        throw fail("expected { } around the level");
+    }
+
+    Level level{std::filesystem::path(fileName).stem().string(), 0.0f, {}};
+    for (const auto& [key, value] : root.items()) {
+        if (key == "name") {
+            if (!value.is_string()) {
+                throw fail("\"name\" must be text in quotes");
+            }
+            level.name = value.get<std::string>();
+        } else if (key == "ballSpeed") {
+            if (!value.is_number() || value.get<double>() < kMinBallSpeed || value.get<double>() > kMaxBallSpeed) {
+                throw fail("\"ballSpeed\" must be a number from 200 to 2000");
+            }
+            level.ballSpeed = value.get<float>();
+        } else if (key == "bricks") {
+            if (!value.is_array() || value.empty() || value.size() > static_cast<size_t>(Level::kMaxRows)) {
+                throw fail("\"bricks\" must be a list of 1 to 10 rows");
+            }
+            for (size_t i = 0; i < value.size(); ++i) {
+                const std::string where = "row " + std::to_string(i + 1) + " of \"bricks\"";
+                if (!value[i].is_string()) {
+                    throw fail(where + " must be text in quotes");
+                }
+                const std::string row = value[i].get<std::string>();
+                if (row.size() > static_cast<size_t>(Level::kMaxColumns)) {
+                    throw fail(where + " has more than 13 cells");
+                }
+                for (char cell : row) {
+                    if (cell != kEmpty && !brickTypeOf(cell)) {
+                        throw fail(where + std::string(": unknown cell '") + cell + "', use S L G J $ # or .");
+                    }
+                }
+                level.rows.push_back(row);
+            }
+        } else {
+            throw fail("unknown setting \"" + key + "\": use name, ballSpeed and bricks");
+        }
+    }
+    if (!root.contains("ballSpeed")) {
+        throw fail("\"ballSpeed\" is missing");
+    }
+    if (!root.contains("bricks")) {
+        throw fail("\"bricks\" is missing");
+    }
+    const bool breakable = std::any_of(level.rows.begin(), level.rows.end(), [](const std::string& row) {
+        return std::any_of(row.begin(), row.end(), [](char cell) {
+            const std::optional<BrickType> type = brickTypeOf(cell);
+            return type && *type != BrickType::Obsidian;
+        });
+    });
+    if (!breakable) {
+        throw fail("the level needs at least one brick that breaks");
+    }
+    return level;
 }
 
-std::vector<Brick> buildLevel(int index) {
-    const LevelInfo& level = levels()[index];
+std::vector<Level> loadLevels(const std::string& dir) {
+    std::vector<std::filesystem::path> files;
+    std::error_code error;
+    for (const auto& entry : std::filesystem::directory_iterator(dir, error)) {
+        if (entry.is_regular_file() && entry.path().extension() == ".json") {
+            files.push_back(entry.path());
+        }
+    }
+    std::sort(files.begin(), files.end());
+    if (files.empty()) {
+        throw std::runtime_error("No levels found: " + dir + " has no .json files.");
+    }
+
+    std::vector<Level> levels;
+    for (const std::filesystem::path& file : files) {
+        std::ifstream in(file, std::ios::binary);
+        std::ostringstream text;
+        text << in.rdbuf();
+        if (!in) {
+            throw std::runtime_error("Could not read level " + file.string());
+        }
+        levels.push_back(parseLevel(text.str(), file.filename().string()));
+    }
+    return levels;
+}
+
+std::vector<Brick> buildLevel(const Level& level) {
     std::vector<Brick> bricks;
     float y = kTop;
     for (size_t row = 0; row < level.rows.size(); ++row) {
-        const int columns = level.rows[row];
-        const float x = (kFieldWidth - columns * Brick::kWidth) * 0.5f;
-        for (int column = 0; column < columns; ++column) {
-            bricks.push_back(Brick::make(x + column * Brick::kWidth, y, level.toughPercent, level.metalPercent));
+        const std::string& cells = level.rows[row];
+        const float x = (kFieldWidth - cells.size() * Brick::kWidth) * 0.5f;
+        for (size_t column = 0; column < cells.size(); ++column) {
+            if (const std::optional<BrickType> type = brickTypeOf(cells[column])) {
+                // A carving picked by position, so the level looks the same every time but not repetitive.
+                const int variant = static_cast<int>((row * 3 + column * 5 + row * column) % brickVariants(*type));
+                bricks.push_back(Brick::make(x + column * Brick::kWidth, y, *type, variant));
+            }
         }
         y += Brick::kHeight;
     }

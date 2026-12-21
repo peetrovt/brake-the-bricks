@@ -22,6 +22,7 @@ struct Screen {
     int menuChoice = 0;      // 0 is the first one, which never loses anything
     int bestScore = 0;       // includes the game in progress
     bool newBest = false;    // the game in progress has beaten the best score from before it
+    int levelCount = 0;
 };
 
 // Draws the score panels, messages, menus and help.
@@ -39,7 +40,7 @@ public:
 private:
     void drawMessage(const std::string& text) const;
     void drawBanner(const std::string& text, float bannerSeconds) const;
-    void drawPanels(const GameState& state, int bestScore) const;
+    void drawPanels(const GameState& state, const Screen& screen) const;
     void drawHelp() const;
     void drawMenu(const GameState& state, const Screen& screen) const;
 
