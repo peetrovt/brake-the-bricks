@@ -1,7 +1,7 @@
-#include "Controls.h"
-#include "Game.h"
-#include "GameConstants.h"
-#include "Renderer.h"
+#include "input/Controls.h"
+#include "core/GameConstants.h"
+#include "game/Game.h"
+#include "graphics/Renderer.h"
 
 #include <GLFW/glfw3.h>
 #include <algorithm>

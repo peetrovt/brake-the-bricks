@@ -92,19 +92,25 @@ Running effects are shown top right with a bar for the time left.
 
 ## Layout
 
-- `src/Game.*`: the rules: game states, collisions, power-ups, scoring, plus key presses and choosing the sounds
-- `src/Controls.*`: reads the arrow keys, mouse and gamepads
-- `src/GameState.h`: the data the rules work on, which is what gets saved
-- `src/SaveFile.*`: reads and writes the saved game and the best score
-- `src/View.*`: draws the field: room, bricks, paddle, balls
-- `src/Hud.*`: draws the score panels, messages, menus and help
-- `src/Visuals.*`: particles, one-off animations, floating labels, screen shake
-- `src/Art.*`: loads the images, animations and font
-- `src/Level.*`: reads the levels from `assets/levels/*.json` and lays out their bricks
-- `src/Ball.*`, `src/Player.*`, `src/Brick.*`, `src/PowerUp.*`: the game objects
-- `src/Animation.*`: horizontal sprite strips, with the frame data from `assets/atlas.json` passed in by `Art`
-- `src/Renderer.*`: OpenGL drawing, PNG textures, pixel font, TrueType fonts
-- `src/Audio.*`: loads the `.ogg` sounds and mixes them on the audio thread (silent if there is no sound device)
+- `src/main.cpp`: opens the window and runs the main loop
+- `src/game/`: the rules and the data they work on
+  - `Game.*`: game states, collisions, power-ups, scoring, plus key presses and choosing the sounds
+  - `GameState.h`: the data the rules work on, which is what gets saved
+  - `Level.*`: reads the levels from `assets/levels/*.json` and lays out their bricks
+  - `SaveFile.*`: reads and writes the saved game and the best score
+- `src/objects/`: the game objects: `Ball`, `Brick`, `Player` (the paddle) and `PowerUp`
+- `src/input/Controls.*`: reads the arrow keys, mouse and gamepads
+- `src/view/`: draws the game
+  - `View.*`: the field: room, bricks, paddle, balls
+  - `Hud.*`: the score panels, messages, menus and help
+  - `Visuals.*`: particles, one-off animations, floating labels, screen shake
+- `src/graphics/`: drawing in general
+  - `Renderer.*`: OpenGL drawing, PNG textures, pixel font, TrueType fonts
+  - `Animation.*`: horizontal sprite strips, with the frame data from `assets/atlas.json` passed in by `Art`
+  - `Art.*`: loads the images, animations and font
+- `src/audio/Audio.*`: loads the `.ogg` sounds and mixes them on the audio thread (silent if there is no sound device)
+- `src/core/`: small pieces used everywhere: field size and walls (`GameConstants.h`), `Rect.h` and `Random.*`
+
 - `assets/`: the Ancient Temple art pack
 - `assets/levels/`: the levels, one JSON file each
 - `assets/sounds/`: the sound effects and the looping temple ambience (Ogg Vorbis)
@@ -112,6 +118,8 @@ Running effects are shown top right with a bar for the time left.
 - `assets/fonts/`: Liberation Sans (Arial-compatible), used for all the game's text, and DejaVu Sans (see the `LICENSE-*.txt` files)
 - `third_party/nlohmann/`: `json.hpp` (nlohmann/json 3.12.0) for reading the level files
 - `third_party/stb/`: `stb_image.h` for PNG loading, `stb_truetype.h` for fonts, `stb_vorbis.c` for Ogg decoding
+
+Headers are included by their path under `src/`, for example `#include "game/Game.h"`.
 
 ## Licence
 

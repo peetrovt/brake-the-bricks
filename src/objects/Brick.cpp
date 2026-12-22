@@ -1,0 +1,43 @@
+#include "objects/Brick.h"
+
+namespace btb {
+
+int brickMaxHits(BrickType type) {
+    switch (type) {
+        case BrickType::Limestone:
+            return 2;
+        case BrickType::Granite:
+            return 3;
+        default:
+            return 1;
+    }
+}
+
+int brickVariants(BrickType type) {
+    switch (type) {
+        case BrickType::Jade:
+        case BrickType::Gold:
+            return 2;
+        case BrickType::Obsidian:
+            return 1;
+        default:
+            return kMaxBrickVariants;
+    }
+}
+
+Brick Brick::make(float x, float y, BrickType type, int variant) {
+    return {x, y, type, variant, brickMaxHits(type)};
+}
+
+bool Brick::hit(bool smash) {
+    if (unbreakable()) {
+        return false;
+    }
+    if (smash || hitsLeft <= 1) {
+        return true;
+    }
+    --hitsLeft;
+    return false;
+}
+
+}  // namespace btb

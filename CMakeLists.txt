@@ -53,22 +53,22 @@ endif()
 
 add_executable(brake_the_bricks
     src/main.cpp
-    src/Animation.cpp
-    src/Art.cpp
-    src/Audio.cpp
-    src/Ball.cpp
-    src/Brick.cpp
-    src/Controls.cpp
-    src/Game.cpp
-    src/Hud.cpp
-    src/Level.cpp
-    src/Player.cpp
-    src/PowerUp.cpp
-    src/Random.cpp
-    src/Renderer.cpp
-    src/SaveFile.cpp
-    src/View.cpp
-    src/Visuals.cpp
+    src/audio/Audio.cpp
+    src/core/Random.cpp
+    src/game/Game.cpp
+    src/game/Level.cpp
+    src/game/SaveFile.cpp
+    src/graphics/Animation.cpp
+    src/graphics/Art.cpp
+    src/graphics/Renderer.cpp
+    src/input/Controls.cpp
+    src/objects/Ball.cpp
+    src/objects/Brick.cpp
+    src/objects/Player.cpp
+    src/objects/PowerUp.cpp
+    src/view/Hud.cpp
+    src/view/View.cpp
+    src/view/Visuals.cpp
 )
 target_include_directories(brake_the_bricks PRIVATE src third_party)
 target_link_libraries(brake_the_bricks PRIVATE OpenGL::GL glfw btb_audio_backend)
