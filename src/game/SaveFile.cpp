@@ -13,8 +13,9 @@ namespace {
 
 constexpr const char* kSaveHeader = "brake-the-bricks-save";
 constexpr const char* kBestScoreFile = "best.txt";
-constexpr int kSaveVersion = 2;
+constexpr int kSaveVersion = 3;
 constexpr int kEffectsInVersion1 = 3;  // before the sticky paddle
+constexpr int kBrickSpeedSince = 3;     // the moving bricks
 
 }  // namespace
 
@@ -64,7 +65,7 @@ void SaveFile::save(const GameState& state) const {
         out << "bricks " << state.bricks.size() << '\n';
         for (const Brick& brick : state.bricks) {
             out << brick.x << ' ' << brick.y << ' ' << static_cast<int>(brick.type) << ' ' << brick.variant << ' '
-                << brick.hitsLeft << '\n';
+                << brick.hitsLeft << ' ' << brick.vx << '\n';
         }
         out << "powerups " << state.powerUps.size() << '\n';
         for (const PowerUp& powerUp : state.powerUps) {
@@ -145,6 +146,9 @@ std::optional<GameState> SaveFile::load(int levelCount) const {
     for (Brick& brick : bricks) {
         int type = 0;
         in >> brick.x >> brick.y >> type >> brick.variant >> brick.hitsLeft;
+        if (version >= kBrickSpeedSince) {
+            in >> brick.vx;
+        }
         if (!in || type < 0 || type >= kBrickTypeCount) {
             in.setstate(std::ios::failbit);
             break;

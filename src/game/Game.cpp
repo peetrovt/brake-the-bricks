@@ -464,6 +464,7 @@ void Game::step(const PaddleInput& input) {
             break;
         case Phase::Playing:
             movePaddle(input, seconds);
+            moveBricks(seconds);
             moveBalls(seconds);
             if (state_.balls.empty()) {
                 loseLife();
@@ -487,6 +488,25 @@ void Game::step(const PaddleInput& input) {
             break;
         default:
             break;
+    }
+}
+
+void Game::moveBricks(float seconds) {
+    for (Brick& brick : state_.bricks) {
+        if (brick.vx == 0.0f) {
+            continue;
+        }
+        const float from = brick.x;
+        brick.x += brick.vx * seconds;
+        const Rect rect = brick.rect();
+        const bool blocked = rect.x < kWallLeft || rect.x + rect.w > kWallRight ||
+                             std::any_of(state_.bricks.begin(), state_.bricks.end(), [&](const Brick& other) {
+                                 return &other != &brick && other.rect().intersects(rect);
+                             });
+        if (blocked) {
+            brick.x = from;
+            brick.vx = -brick.vx;
+        }
     }
 }
 

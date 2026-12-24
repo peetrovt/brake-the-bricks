@@ -5,10 +5,10 @@
 namespace btb {
 
 // The stones of the art pack. Jade always drops a power-up, gold is worth extra points and obsidian never breaks.
-// The ones after it were added for this game: an explosive brick breaks its neighbours.
+// The ones after it were added for this game: an explosive brick breaks its neighbours, a moving one slides sideways.
 // The numbers are written to the save file: add new ones at the end.
-enum class BrickType { Sandstone, Limestone, Granite, Jade, Gold, Obsidian, Explosive };
-constexpr int kBrickTypeCount = 7;
+enum class BrickType { Sandstone, Limestone, Granite, Jade, Gold, Obsidian, Explosive, Moving };
+constexpr int kBrickTypeCount = 8;
 constexpr int kMaxBrickVariants = 4;
 constexpr int kMaxBrickHits = 3;
 
@@ -21,6 +21,7 @@ int brickVariants(BrickType type);
 struct Brick {
     static constexpr float kWidth = 128.0f;
     static constexpr float kHeight = 48.0f;
+    static constexpr float kMovingSpeed = 110.0f;  // pixels per second
 
     float x;
     float y;
@@ -28,6 +29,7 @@ struct Brick {
     int variant;
     int hitsLeft;
     float hitSeconds = -1.0f;  // time since the last hit that did not break it; negative when not animating
+    float vx = 0.0f;           // pixels per second, positive is right; only moving bricks move
 
     // An undamaged brick. `variant` is below brickVariants(type).
     static Brick make(float x, float y, BrickType type, int variant);

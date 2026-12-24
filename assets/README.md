@@ -27,8 +27,9 @@ All art is made for a **1920×1080** screen. Every PNG has transparency except `
   | gold | 1 | a–b | bonus points |
   | obsidian | indestructible | a | bronze frame |
   | explosive | 1 | a | breaks its neighbours; added for this game, obsidian's frame around red-hot stone |
+  | moving | 2 | a–b | slides sideways; added for this game, limestone in lapis blue with carved arrows, cracked with `cracks/crack_overlay_1.png` |
 
-- **cracks/**: generic crack overlays (stage 1 and 2). Use these if you add brick types of your own.
+- **cracks/**: generic crack overlays (stage 1 and 2), drawn over the brick types added for this game when they crack.
 - **paddle/**: three paddle sizes: short 176, normal 256 and long 352 (all 48 px tall).
 - **ball/**: `ball.png` (32 px), `ball_glow.png` (96, additive) and `trail_particle.png`.
 - **powerups/**: 64×64 tablets: expand, shrink, multiball, slow, fireball, life, bonus (coin stack), laser (eye of beams) and sticky (ball held by goo on a paddle; added for this game, drawn on the pack's blank tablet).

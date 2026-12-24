@@ -3,13 +3,13 @@
   "ballSpeed": 900,
   "bricks": [
     "J$SSSSSSSSS$J",
-    "",
+    ">...........<",
     "G#LSSSSSSSL#G",
     "SL$#LSXSL#$LS",
-    "",
+    "...>.....<...",
     "LLSSSJSJSSSLL",
     "SSXSSLJLSSXSS",
-    "",
+    ">...........<",
     "LLSLSSSSSLSLL",
     "$SGLS$X$SLGS$"
   ]

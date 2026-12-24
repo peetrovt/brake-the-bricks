@@ -8,6 +8,8 @@ int brickMaxHits(BrickType type) {
             return 2;
         case BrickType::Granite:
             return 3;
+        case BrickType::Moving:
+            return 2;
         default:
             return 1;
     }
@@ -17,6 +19,7 @@ int brickVariants(BrickType type) {
     switch (type) {
         case BrickType::Jade:
         case BrickType::Gold:
+        case BrickType::Moving:
             return 2;
         case BrickType::Obsidian:
         case BrickType::Explosive:

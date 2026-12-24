@@ -28,6 +28,8 @@ std::optional<BrickType> brickTypeOf(char cell) {
         case '$': return BrickType::Gold;
         case '#': return BrickType::Obsidian;
         case 'X': return BrickType::Explosive;
+        case '<':
+        case '>': return BrickType::Moving;
         default: return std::nullopt;
     }
 }
@@ -79,7 +81,7 @@ Level parseLevel(const std::string& text, const std::string& fileName) {
                 }
                 for (char cell : row) {
                     if (cell != kEmpty && !brickTypeOf(cell)) {
-                        throw fail(where + std::string(": unknown cell '") + cell + "', use S L G J $ # X or .");
+                        throw fail(where + std::string(": unknown cell '") + cell + "', use S L G J $ # X < > or .");
                     }
                 }
                 level.rows.push_back(row);
@@ -142,7 +144,11 @@ std::vector<Brick> buildLevel(const Level& level) {
             if (const std::optional<BrickType> type = brickTypeOf(cells[column])) {
                 // A carving picked by position, so the level looks the same every time but not repetitive.
                 const int variant = static_cast<int>((row * 3 + column * 5 + row * column) % brickVariants(*type));
-                bricks.push_back(Brick::make(x + column * Brick::kWidth, y, *type, variant));
+                Brick brick = Brick::make(x + column * Brick::kWidth, y, *type, variant);
+                if (*type == BrickType::Moving) {
+                    brick.vx = cells[column] == '<' ? -Brick::kMovingSpeed : Brick::kMovingSpeed;
+                }
+                bricks.push_back(brick);
             }
         }
         y += Brick::kHeight;
