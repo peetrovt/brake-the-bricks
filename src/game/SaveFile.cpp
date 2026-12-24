@@ -12,11 +12,13 @@ namespace btb {
 namespace {
 
 constexpr const char* kSaveHeader = "brake-the-bricks-save";
-constexpr int kSaveVersion = 5;
+constexpr int kSaveVersion = 6;
 constexpr int kEffectsInVersion1 = 3;  // before the sticky paddle
 constexpr int kBrickSpeedSince = 3;     // the moving bricks
 constexpr int kHealTimeSince = 4;       // the healing bricks
 constexpr int kLevelStartScoreSince = 5;
+constexpr int kEndlessSince = 6;
+constexpr int kMaxEndlessRounds = 100000;
 
 }  // namespace
 
@@ -29,7 +31,7 @@ void SaveFile::save(const GameState& state) const {
         return;
     }
     std::error_code error;
-    if (state.phase == Phase::GameOver || state.phase == Phase::Won) {
+    if (state.phase == Phase::GameOver) {
         std::filesystem::remove(path_, error);
         return;
     }
@@ -47,6 +49,7 @@ void SaveFile::save(const GameState& state) const {
         out << "lives " << state.lives << '\n';
         out << "score " << state.score << '\n';
         out << "level_start_score " << state.levelStartScore << '\n';
+        out << "endless_seed " << state.endlessSeed << '\n';
         out << "paddle " << state.player.centerX() << ' ' << static_cast<int>(state.player.size()) << '\n';
         out << "effects";
         for (float seconds : state.effectSeconds) {
@@ -130,6 +133,10 @@ std::optional<GameState> SaveFile::load(int levelCount) const {
     if (version >= kLevelStartScoreSince) {
         expect("level_start_score") && in >> levelStartScore;
     }
+    unsigned endlessSeed = 0;
+    if (version >= kEndlessSince) {
+        expect("endless_seed") && in >> endlessSeed;
+    }
     expect("paddle") && in >> paddleX >> paddleSize;
     if (expect("effects")) {
         const int saved = version == 1 ? kEffectsInVersion1 : kEffectCount;
@@ -183,10 +190,11 @@ std::optional<GameState> SaveFile::load(int levelCount) const {
 
     const auto restored = static_cast<Phase>(state);
     const bool resumable = restored == Phase::Ready || restored == Phase::Playing || restored == Phase::Paused ||
-                           restored == Phase::LifeLost || restored == Phase::LevelComplete;
-    if (!in || !resumable || level < 0 || level >= levelCount || lives < 1 || combo < 0 ||
+                           restored == Phase::LifeLost || restored == Phase::LevelComplete || restored == Phase::Won;
+    const int levels = version >= kEndlessSince ? levelCount + kMaxEndlessRounds : levelCount;
+    if (!in || !resumable || level < 0 || level >= levels || lives < 1 || combo < 0 ||
         paddleSize < 0 || paddleSize > static_cast<int>(PaddleSize::Wide) ||
-        (balls.empty() && restored != Phase::LevelComplete)) {
+        (balls.empty() && restored != Phase::LevelComplete && restored != Phase::Won)) {
         return std::nullopt;
     }
 
@@ -196,6 +204,7 @@ std::optional<GameState> SaveFile::load(int levelCount) const {
     loaded.lives = lives;
     loaded.score = score;
     loaded.levelStartScore = levelStartScore;
+    loaded.endlessSeed = endlessSeed;
     loaded.player.restore(paddleX, static_cast<PaddleSize>(paddleSize));
     loaded.effectSeconds = effects;
     loaded.laserCooldown = laserCooldown;

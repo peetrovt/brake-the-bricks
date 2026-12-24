@@ -27,4 +27,12 @@ Level parseLevel(const std::string& text, const std::string& fileName);
 // Lays out the level's bricks. The same level always gives the same bricks.
 std::vector<Brick> buildLevel(const Level& level);
 
+// Endless mode, after the last level: round 1, 2, ... of random layouts in rows of up to 13 bricks, each centred and
+// mirrored left to right. The ball gets faster and the bricks tougher each round, starting from `lastSpeed`, the
+// last level's ball speed. The same seed and round always give the same level.
+Level endlessLevel(unsigned seed, int round, float lastSpeed);
+
+// "Level 3" for `level` 3 (counted from 1) of `levelCount`, "Endless 2" for the second round after them.
+std::string levelLabel(int level, int levelCount);
+
 }  // namespace btb

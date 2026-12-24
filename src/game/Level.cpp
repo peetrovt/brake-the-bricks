@@ -7,6 +7,7 @@
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <optional>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 
@@ -17,6 +18,15 @@ constexpr float kTop = 180.0f;
 constexpr float kMinBallSpeed = 200.0f;
 constexpr float kMaxBallSpeed = 2000.0f;
 constexpr char kEmpty = '.';
+
+// Endless mode: what rises each round, and where it stops.
+constexpr float kEndlessSpeedStep = 30.0f;
+constexpr float kEndlessMaxSpeed = 1400.0f;
+constexpr int kEndlessToughPercent = 45;  // round 1; the last level's share
+constexpr int kEndlessToughStep = 4;
+constexpr int kEndlessMaxToughPercent = 85;
+constexpr int kEndlessObsidianPercent = 4;
+constexpr int kEndlessMaxObsidianPercent = 12;
 
 // The brick a cell stands for, or nothing for an empty cell or an unknown character.
 std::optional<BrickType> brickTypeOf(char cell) {
@@ -134,6 +144,76 @@ std::vector<Level> loadLevels(const std::string& dir) {
         levels.push_back(parseLevel(text.str(), file.filename().string()));
     }
     return levels;
+}
+
+Level endlessLevel(unsigned seed, int round, float lastSpeed) {
+    // The engine's raw numbers with %, not std::uniform_int_distribution, so a seed gives the same level everywhere.
+    std::mt19937 engine(seed);
+    auto roll = [&](int bound) { return static_cast<int>(engine() % static_cast<unsigned>(bound)); };
+
+    const int tough = std::min(kEndlessToughPercent + kEndlessToughStep * (round - 1), kEndlessMaxToughPercent);
+    const int obsidian = std::min(kEndlessObsidianPercent + round - 1, kEndlessMaxObsidianPercent);
+    // The same chances the levels had before they were designed, plus the newer bricks as the rounds go on.
+    auto cell = [&]() -> char {
+        if (roll(100) < obsidian) {
+            return '#';
+        }
+        const int special = roll(100);
+        if (special < 12) {
+            return 'J';
+        }
+        if (special < 17) {
+            return '$';
+        }
+        if (special < 21) {
+            return 'X';
+        }
+        if (round >= 2 && special < 25) {
+            return 'H';
+        }
+        if (roll(100) >= tough) {
+            return 'S';
+        }
+        return roll(100) < tough / 2 ? 'G' : 'L';
+    };
+
+    Level level{"Endless " + std::to_string(round), std::min(lastSpeed + kEndlessSpeedStep * round, kEndlessMaxSpeed), {}};
+    const int rows = 6 + roll(5);  // 6 to 10
+    int length = 5 + roll(9);      // 5 to 13 bricks in the first row
+    bool hasObsidian = false;
+    for (int row = 0; row < rows; ++row) {
+        if (row > 0 && round >= 2 && roll(100) < 12) {
+            level.rows.push_back(">...........<");  // a lane of moving bricks
+            continue;
+        }
+        if (row > 0 && roll(100) < 8) {
+            level.rows.push_back("");  // a gap
+            continue;
+        }
+        // The left half, mirrored; an odd length has a middle brick of its own.
+        std::string half;
+        for (int i = 0; i < (length + 1) / 2; ++i) {
+            half += cell();
+        }
+        std::string line = half;
+        for (int i = length / 2 - 1; i >= 0; --i) {
+            line += half[static_cast<size_t>(i)];
+        }
+        hasObsidian = hasObsidian || line.find('#') != std::string::npos;
+        level.rows.push_back(line);
+        length = std::clamp(length + roll(5) - 2, 1, Level::kMaxColumns);  // the shape wanders by up to two bricks a row
+    }
+    // From round 3, obsidian comes with a pair of keys in the top row.
+    if (hasObsidian && round >= 3 && level.rows.front().size() >= 2) {
+        std::string& top = level.rows.front();
+        top.front() = 'K';
+        top.back() = 'K';
+    }
+    return level;
+}
+
+std::string levelLabel(int level, int levelCount) {
+    return level > levelCount ? "Endless " + std::to_string(level - levelCount) : "Level " + std::to_string(level);
 }
 
 std::vector<Brick> buildLevel(const Level& level) {

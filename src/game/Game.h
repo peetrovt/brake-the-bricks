@@ -120,6 +120,12 @@ private:
 
     float ballSpeed() const;
     bool levelCleared() const;
+    // Past the last level: endless mode.
+    bool endless() const;
+    // The level being played: from the files, or the endless round's random one.
+    Level currentLevel() const;
+    // "Level 3", or "Endless 2" in endless mode.
+    std::string levelName() const;
 
     // Remembers where the paddle and balls are, so draw() can place them between this and the next step.
     void rememberPositions();

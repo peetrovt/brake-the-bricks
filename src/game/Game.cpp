@@ -138,7 +138,10 @@ bool Game::load() {
             showMessage(Phase::LifeLost, "");
             break;
         case Phase::LevelComplete:
-            showMessage(Phase::LevelComplete, "Level " + std::to_string(state_.levelIndex + 1));
+            showMessage(Phase::LevelComplete, levelName());
+            break;
+        case Phase::Won:
+            showMessage(Phase::Won, "WIN!");
             break;
         default:
             showMessage(Phase::Paused, "PAUSE");
@@ -158,7 +161,7 @@ void Game::newGame() {
 
 void Game::startLevel() {
     state_.levelStartScore = state_.score;
-    state_.bricks = buildLevel(levels_[state_.levelIndex]);
+    state_.bricks = buildLevel(currentLevel());
     visuals_.clearLevel();
     resetPaddleAndBall();
     pendingSeconds_ = 0.0;
@@ -249,7 +252,7 @@ MenuView Game::menuView() const {
             break;
         case Menu::Pause:
             view.title = "Paused";
-            if (state_.phase != Phase::GameOver && state_.phase != Phase::Won) {
+            if (state_.phase != Phase::GameOver) {
                 view.note = "Quitting saves your game.";
             }
             view.items = {{"Resume"}, {"Restart level"}, {"High scores"}, {"Settings"}, {"Quit"}};
@@ -352,14 +355,11 @@ void Game::resume() {
 }
 
 void Game::restartLevel() {
-    if (state_.phase == Phase::GameOver || state_.phase == Phase::Won) {
+    if (state_.phase == Phase::GameOver) {
         // Like Enter after a game over: the level again, with a fresh score and lives.
         state_.score = 0;
         screen_.newBest = false;
         state_.lives = kPlayerDefaultLives;
-        if (state_.phase == Phase::Won) {
-            state_.levelIndex = static_cast<int>(levels_.size()) - 1;
-        }
     } else {
         state_.score = state_.levelStartScore;
     }
@@ -482,11 +482,7 @@ void Game::onKeyPress(int key) {
                     playSound(Sound::UiStoneDoor);
                     launch();
                     break;
-                case Phase::Won:
-                    newGame();
-                    playSound(Sound::UiStoneDoor);
-                    launch();
-                    break;
+                case Phase::Won:  // on to endless mode
                 case Phase::LevelComplete:
                     startLevel();
                     playSound(Sound::UiStoneDoor);
@@ -694,12 +690,15 @@ void Game::step(const PaddleInput& input) {
             if (levelCleared()) {
                 playSound(Sound::LevelComplete);
                 state_.levelStartScore = state_.score;  // a restart from the level-complete screen starts the next level
-                if (state_.levelIndex < static_cast<int>(levels_.size()) - 1) {
-                    ++state_.levelIndex;
-                    showMessage(Phase::LevelComplete, "Level " + std::to_string(state_.levelIndex + 1));
-                } else {
+                const bool lastLevel = state_.levelIndex == static_cast<int>(levels_.size()) - 1;
+                ++state_.levelIndex;
+                if (endless()) {
+                    state_.endlessSeed = static_cast<unsigned>(randomInt(1 << 30));
+                }
+                if (lastLevel) {
                     showMessage(Phase::Won, "WIN!");
-                    endGame();
+                } else {
+                    showMessage(Phase::LevelComplete, levelName());
                 }
             }
             break;
@@ -1135,8 +1134,24 @@ void Game::loseLife() {
 }
 
 float Game::ballSpeed() const {
-    const float speed = levels_[state_.levelIndex].ballSpeed;
+    const float speed = currentLevel().ballSpeed;
     return state_.active(Effect::Slow) ? speed * kSlowFactor : speed;
+}
+
+bool Game::endless() const {
+    return state_.levelIndex >= static_cast<int>(levels_.size());
+}
+
+Level Game::currentLevel() const {
+    if (!endless()) {
+        return levels_[state_.levelIndex];
+    }
+    const int round = state_.levelIndex - static_cast<int>(levels_.size()) + 1;
+    return endlessLevel(state_.endlessSeed, round, levels_.back().ballSpeed);
+}
+
+std::string Game::levelName() const {
+    return levelLabel(state_.levelIndex + 1, static_cast<int>(levels_.size()));
 }
 
 bool Game::levelCleared() const {

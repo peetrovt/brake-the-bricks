@@ -70,7 +70,10 @@ in turn.
 ## Rules
 
 - Ten levels: rectangle, wall, triangle, rhombus, hexagon, hourglass, arrow, cross, bars, fortress. The ball gets
-  faster each level. Every level has the same bricks each time it is played. The levels are files in
+  faster each level. After the tenth comes endless mode: round after round of random layouts (rows of up to 13
+  bricks, centred and mirrored), each faster than the last (up to 1400 px/s) and with more tough bricks; the newer
+  brick types turn up as the rounds go on. The game ends when the lives run out; endless rounds show as E1, E2 ... in
+  the high score table. Every level has the same bricks each time it is played. The levels are files in
   `assets/levels/`; see [its README](assets/levels/README.md) to change them or add your own.
 - Sandstone takes one hit, limestone two and granite three, showing cracks along the way. Jade always drops a
   power-up and gold is worth 50 extra points. Obsidian never breaks and is not needed to finish a level.

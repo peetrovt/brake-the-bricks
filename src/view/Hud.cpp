@@ -1,5 +1,7 @@
 #include "view/Hud.h"
 
+#include "game/Level.h"
+
 #include <algorithm>
 #include <array>
 
@@ -43,7 +45,14 @@ void Hud::draw(const GameState& state, const Screen& screen, float bannerSeconds
     if (state.phase == Phase::Ready || state.phase == Phase::LevelComplete || state.phase == Phase::GameOver ||
         state.phase == Phase::Won) {
         drawBanner(screen.message, bannerSeconds);
-        if ((state.phase == Phase::GameOver || state.phase == Phase::Won) && screen.newBest) {
+        if (state.phase == Phase::Won) {
+            // Under the banner, above the paddle.
+            const std::string text = "Enter - On to endless mode";
+            const float size = 40.0f;
+            gfx::Color color = kMessageColor;
+            color.a = std::min(bannerSeconds / kBannerGrowSeconds, 1.0f);
+            art_.font->draw(text, (kFieldWidth - art_.font->width(text, size)) * 0.5f, 925.0f, size, color);
+        } else if (state.phase == Phase::GameOver && screen.newBest) {
             // Under the banner, above the paddle.
             const std::string text = "New best score!";
             const float size = 40.0f;
@@ -189,7 +198,10 @@ void Hud::drawHighScores(const Screen& screen) const {
         art_.font->draw(rank, rankRight - art_.font->width(rank, size), y, size, color);
         art_.font->draw(entry.initials, initialsX, y, size, color);
         art_.font->draw(score, scoreRight - art_.font->width(score, size), y, size, color);
-        art_.font->draw(entry.level > 0 ? std::to_string(entry.level) : "-", levelX, y, size, color);
+        const std::string level = entry.level <= 0               ? "-"
+                                  : entry.level > screen.levelCount ? "E" + std::to_string(entry.level - screen.levelCount)
+                                                                    : std::to_string(entry.level);
+        art_.font->draw(level, levelX, y, size, color);
         art_.font->draw(entry.date.empty() ? "-" : entry.date, dateX, y, size, color);
     }
     centred("Enter - Close", panel.y + panel.h - 55.0f, 24.0f, dim);
@@ -250,7 +262,9 @@ void Hud::drawPanels(const GameState& state, const Screen& screen) const {
     gfx::drawImage(*art_.lifeIcon, {livesX, kPanelY + (kPanelHeight - iconSize) * 0.5f, iconSize, iconSize});
     art_.font->draw(lives, livesX + iconSize + iconGap, textY, size, kHudColor);
 
-    const std::string level = "Level " + std::to_string(state.levelIndex + 1) + "/" + std::to_string(screen.levelCount);
+    const std::string level = state.levelIndex < screen.levelCount
+                                  ? "Level " + std::to_string(state.levelIndex + 1) + "/" + std::to_string(screen.levelCount)
+                                  : levelLabel(state.levelIndex + 1, screen.levelCount);
     art_.font->draw(level, centred(panel(2), art_.font->width(level, size)), textY, size, kHudColor);
 
     const std::string help = "H - Help";

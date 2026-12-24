@@ -19,7 +19,7 @@ enum class Phase {
     LifeLost,       // the ball sits on the paddle until Enter
     LevelComplete,
     GameOver,
-    Won,
+    Won,  // the last level is cleared; Enter goes on to endless mode
 };
 
 // Power-ups that last for a while. Saved in this order: add new ones at the end and raise the save version.
@@ -45,6 +45,7 @@ struct GameState {
     int lives = kPlayerDefaultLives;
     int score = 0;
     int levelStartScore = 0;  // the score when the level began, which restarting it goes back to
+    unsigned endlessSeed = 0;  // the layout of the endless round being played; levelIndex past the last level is endless
     Player player;
     float previousPaddleX = 0.0f;  // before the last game step, like Ball::previousX; not saved
     std::vector<Ball> balls;
