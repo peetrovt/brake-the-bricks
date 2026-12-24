@@ -35,6 +35,11 @@ constexpr float kBallLostY = 1040.0f;
 
 constexpr float kShakeBrick = 4.0f;
 constexpr float kShakeGold = 8.0f;
+constexpr float kShakeExplosion = 14.0f;
+// How far past its edges an explosive brick reaches: into the bricks beside, above, below and diagonally next to it,
+// rows offset by half a brick included, but not the ones beyond.
+constexpr float kBlastReachX = 40.0f;
+constexpr float kBlastReachY = 30.0f;
 constexpr int kStepsPerTrailParticle = 2;
 
 // In Game::Sound order; files in assets/sounds/.
@@ -590,6 +595,7 @@ bool Game::hitBrick(size_t index, bool smash, float fromX, float fromY) {
     const BrickType type = brick.type;
     const float x = brick.centerX();
     const float y = brick.centerY();
+    const Rect blast{rect.x - kBlastReachX, rect.y - kBlastReachY, rect.w + 2.0f * kBlastReachX, rect.h + 2.0f * kBlastReachY};
     state_.bricks.erase(state_.bricks.begin() + static_cast<std::ptrdiff_t>(index));
 
     state_.comboCount = state_.comboSeconds > 0.0f ? state_.comboCount + 1 : 1;
@@ -601,7 +607,7 @@ bool Game::hitBrick(size_t index, bool smash, float fromX, float fromY) {
     }
 
     state_.score += (type == BrickType::Gold ? 10 + kGoldBonus : 10) * multiplier;
-    visuals_.spawn(*art_.shatterAnimations[static_cast<int>(type)], x, y);
+    visuals_.spawn(art_.shatter(type), x, y);
     playVariant(Sound::BrickBreak1, x);
     if (type == BrickType::Gold) {
         visuals_.spawn(*art_.sparkleBurst, x, y, 0.0f, gfx::Blend::Additive);
@@ -611,7 +617,29 @@ bool Game::hitBrick(size_t index, bool smash, float fromX, float fromY) {
     if (type == BrickType::Jade) {
         dropRandomPowerUp(x, y);
     }
+    if (type == BrickType::Explosive) {
+        explode(blast);
+    }
     return true;
+}
+
+void Game::explode(const Rect& area) {
+    const float x = area.x + area.w * 0.5f;
+    const float y = area.y + area.h * 0.5f;
+    visuals_.spawn(*art_.sparkleBurst, x, y, 0.0f, gfx::Blend::Additive);
+    visuals_.spawn(*art_.impactDust, x, y + 20.0f);
+    visuals_.shakeScreen(kShakeExplosion);
+    playSound(Sound::GoldBrickHit, x);
+    // Each smashed brick is removed, so this ends; one that is explosive too sets off its own blast first.
+    for (;;) {
+        const auto inReach = std::find_if(state_.bricks.begin(), state_.bricks.end(), [&](const Brick& brick) {
+            return !brick.unbreakable() && brick.rect().intersects(area);
+        });
+        if (inReach == state_.bricks.end()) {
+            break;
+        }
+        hitBrick(static_cast<size_t>(inReach - state_.bricks.begin()), true, x, y);
+    }
 }
 
 void Game::moveLasers(float seconds) {

@@ -5,12 +5,15 @@
 namespace btb {
 
 // The stones of the art pack. Jade always drops a power-up, gold is worth extra points and obsidian never breaks.
-enum class BrickType { Sandstone, Limestone, Granite, Jade, Gold, Obsidian };
-constexpr int kBrickTypeCount = 6;
+// The ones after it were added for this game: an explosive brick breaks its neighbours.
+// The numbers are written to the save file: add new ones at the end.
+enum class BrickType { Sandstone, Limestone, Granite, Jade, Gold, Obsidian, Explosive };
+constexpr int kBrickTypeCount = 7;
 constexpr int kMaxBrickVariants = 4;
 constexpr int kMaxBrickHits = 3;
 
-// How many hits a type takes, which is also how many sprites (uncracked plus crack stages) each variant has.
+// How many hits a type takes. The art pack's stones have a sprite for each crack stage; the newer types are drawn
+// with the crack overlays on top.
 int brickMaxHits(BrickType type);
 // How many differently carved sprites a type has.
 int brickVariants(BrickType type);

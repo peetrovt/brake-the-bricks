@@ -19,6 +19,7 @@ int brickVariants(BrickType type) {
         case BrickType::Gold:
             return 2;
         case BrickType::Obsidian:
+        case BrickType::Explosive:
             return 1;
         default:
             return kMaxBrickVariants;

@@ -36,8 +36,15 @@ void View::drawBrick(const Brick& brick) const {
         dx = nudge[0];
         dy = nudge[1];
     }
-    const gfx::Texture& image = *art_.brickImages[static_cast<int>(brick.type)][brick.variant][brick.cracks()];
-    gfx::drawImage(image, {brick.x + dx, brick.y + dy, Brick::kWidth, Brick::kHeight});
+    const auto& images = art_.brickImages[static_cast<int>(brick.type)][brick.variant];
+    const int cracks = brick.cracks();
+    const gfx::Rect rect{brick.x + dx, brick.y + dy, Brick::kWidth, Brick::kHeight};
+    if (images[cracks]) {
+        gfx::drawImage(*images[cracks], rect);
+    } else {
+        gfx::drawImage(*images[0], rect);
+        gfx::drawImage(*art_.crackOverlays[cracks - 1], rect);
+    }
     if (animating) {
         art_.hitFlash->draw(brick.hitSeconds, brick.centerX() + dx, brick.centerY() + dy, 0.0f, gfx::Blend::Additive);
     }

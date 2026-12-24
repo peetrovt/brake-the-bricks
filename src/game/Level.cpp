@@ -27,6 +27,7 @@ std::optional<BrickType> brickTypeOf(char cell) {
         case 'J': return BrickType::Jade;
         case '$': return BrickType::Gold;
         case '#': return BrickType::Obsidian;
+        case 'X': return BrickType::Explosive;
         default: return std::nullopt;
     }
 }
@@ -78,7 +79,7 @@ Level parseLevel(const std::string& text, const std::string& fileName) {
                 }
                 for (char cell : row) {
                     if (cell != kEmpty && !brickTypeOf(cell)) {
-                        throw fail(where + std::string(": unknown cell '") + cell + "', use S L G J $ # or .");
+                        throw fail(where + std::string(": unknown cell '") + cell + "', use S L G J $ # X or .");
                     }
                 }
                 level.rows.push_back(row);

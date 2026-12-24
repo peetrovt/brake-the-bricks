@@ -70,6 +70,8 @@ in turn.
   `assets/levels/`; see [its README](assets/levels/README.md) to change them or add your own.
 - Sandstone takes one hit, limestone two and granite three, showing cracks along the way. Jade always drops a
   power-up and gold is worth 50 extra points. Obsidian never breaks and is not needed to finish a level.
+- Explosive bricks (red-hot, in a bronze frame) break every brick around them, obsidian excepted, and set off any
+  explosive brick in reach.
 - 10 points per broken brick, 5 per crack, 10 per caught power-up.
 - Combos: bricks broken within 0.6 s of each other multiply the points for broken bricks (gold bonus included): ×2 from
   the 4th brick, ×3 from the 8th, and so on.

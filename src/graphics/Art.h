@@ -28,15 +28,20 @@ struct Art {
     std::array<std::unique_ptr<gfx::Texture>, 3> paddleImages;
     std::unique_ptr<gfx::Texture> ballImage;
     std::unique_ptr<gfx::Texture> trailImage;
-    // By type, variant and number of cracks; combinations the art pack does not have stay empty.
+    // By type, variant and number of cracks; combinations the art pack does not have stay empty, and are drawn as the
+    // uncracked brick with crackOverlays on top.
     std::array<std::array<std::array<std::unique_ptr<gfx::Texture>, kMaxBrickHits>, kMaxBrickVariants>, kBrickTypeCount>
         brickImages;
+    std::array<std::unique_ptr<gfx::Texture>, kMaxBrickHits - 1> crackOverlays;
     std::array<std::unique_ptr<gfx::Texture>, kPowerUpKindCount> powerUpImages;
     std::unique_ptr<gfx::Texture> panelImage;
     std::unique_ptr<gfx::Texture> bannerImage;
     std::unique_ptr<gfx::Texture> lifeIcon;
 
-    std::array<std::unique_ptr<Animation>, kBrickTypeCount> shatterAnimations;  // none for obsidian
+    // The newer brick types break like the stone they are closest to.
+    const Animation& shatter(BrickType type) const;
+
+    std::array<std::unique_ptr<Animation>, kBrickTypeCount> shatterAnimations;  // only for the art pack's stones
     std::unique_ptr<Animation> hitFlash;
     std::unique_ptr<Animation> obsidianClang;
     std::unique_ptr<Animation> impactDust;

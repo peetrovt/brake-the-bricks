@@ -29,6 +29,7 @@ sets its place. To add a level, copy a file, give it a new number and edit it.
   | `J` | jade, 1 hit, always drops a power-up |
   | `$` | gold, 1 hit, 50 extra points |
   | `#` | obsidian, never breaks and is not needed to finish the level |
+  | `X` | explosive, 1 hit, breaks the bricks around it (not obsidian); a blast sets off other explosive bricks |
   | `.` | no brick |
 
   A row holds up to 13 bricks, the width of the field. Each row is centred, so rows whose lengths differ by an odd

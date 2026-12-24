@@ -26,6 +26,7 @@ All art is made for a **1920×1080** screen. Every PNG has transparency except `
   | jade | 1 | a–b | drops a power-up |
   | gold | 1 | a–b | bonus points |
   | obsidian | indestructible | a | bronze frame |
+  | explosive | 1 | a | breaks its neighbours; added for this game, obsidian's frame around red-hot stone |
 
 - **cracks/**: generic crack overlays (stage 1 and 2). Use these if you add brick types of your own.
 - **paddle/**: three paddle sizes: short 176, normal 256 and long 352 (all 48 px tall).

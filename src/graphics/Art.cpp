@@ -6,8 +6,9 @@ namespace btb {
 namespace {
 
 const char* brickTypeName(int type) {
-    static const std::array<const char*, kBrickTypeCount> names = {"sandstone", "limestone", "granite",
-                                                                   "jade",      "gold",      "obsidian"};
+    static const std::array<const char*, kBrickTypeCount> names = {
+        "sandstone", "limestone", "granite", "jade", "gold", "obsidian", "explosive",
+    };
     return names[type];
 }
 
@@ -19,7 +20,21 @@ const char* powerUpFile(int kind) {
     return names[kind];
 }
 
+// Whether the art pack drew this type's cracks into its own sprites.
+bool hasCrackSprites(BrickType type) {
+    return type == BrickType::Limestone || type == BrickType::Granite;
+}
+
 }  // namespace
+
+const Animation& Art::shatter(BrickType type) const {
+    switch (type) {
+        case BrickType::Explosive:
+            return *shatterAnimations[static_cast<int>(BrickType::Granite)];
+        default:
+            return *shatterAnimations[static_cast<int>(type)];
+    }
+}
 
 Art::Art(const std::string& dataDir) {
     const std::string art = dataDir + "/assets/";
@@ -48,14 +63,17 @@ Art::Art(const std::string& dataDir) {
         for (int variant = 0; variant < brickVariants(brickType); ++variant) {
             const std::string base = std::string("bricks/") + brickTypeName(type) + "_" + static_cast<char>('a' + variant);
             brickImages[type][variant][0] = load(base + ".png");
-            for (int cracks = 1; cracks < brickMaxHits(brickType); ++cracks) {
+            for (int cracks = 1; hasCrackSprites(brickType) && cracks < brickMaxHits(brickType); ++cracks) {
                 brickImages[type][variant][cracks] = load(base + "_crack" + std::to_string(cracks) + ".png");
             }
         }
-        if (brickType != BrickType::Obsidian) {
+        if (type <= static_cast<int>(BrickType::Gold) && brickType != BrickType::Obsidian) {
             shatterAnimations[type] =
                 strip(std::string("brick_shatter_") + brickTypeName(type), {320, 256, 18, 30.0f, false, 160.0f, 112.0f});
         }
+    }
+    for (int cracks = 1; cracks < kMaxBrickHits; ++cracks) {
+        crackOverlays[cracks - 1] = load("cracks/crack_overlay_" + std::to_string(cracks) + ".png");
     }
     for (int kind = 0; kind < kPowerUpKindCount; ++kind) {
         const std::string name = std::string("powerup_") + powerUpFile(kind);
