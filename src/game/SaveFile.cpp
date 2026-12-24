@@ -12,7 +12,6 @@ namespace btb {
 namespace {
 
 constexpr const char* kSaveHeader = "brake-the-bricks-save";
-constexpr const char* kBestScoreFile = "best.txt";
 constexpr int kSaveVersion = 5;
 constexpr int kEffectsInVersion1 = 3;  // before the sticky paddle
 constexpr int kBrickSpeedSince = 3;     // the moving bricks
@@ -21,11 +20,7 @@ constexpr int kLevelStartScoreSince = 5;
 
 }  // namespace
 
-SaveFile::SaveFile(std::string path) : path_(std::move(path)) {
-    if (!path_.empty()) {
-        bestScorePath_ = (std::filesystem::path(path_).parent_path() / kBestScoreFile).string();
-    }
-}
+SaveFile::SaveFile(std::string path) : path_(std::move(path)) {}
 
 // The save file is plain text: a header line, then one line per value or object.
 // Only what the rules depend on is kept; animations and particles start afresh.
@@ -211,37 +206,6 @@ std::optional<GameState> SaveFile::load(int levelCount) const {
     loaded.powerUps = std::move(powerUps);
     loaded.lasers = std::move(lasers);
     return loaded;
-}
-
-// The best score file holds just the number.
-int SaveFile::loadBestScore() const {
-    if (bestScorePath_.empty()) {
-        return 0;
-    }
-    std::ifstream in(bestScorePath_);
-    int best = 0;
-    return in >> best && best > 0 ? best : 0;
-}
-
-void SaveFile::saveBestScore(int score) const {
-    if (bestScorePath_.empty() || score <= 0) {
-        return;
-    }
-    const std::filesystem::path path(bestScorePath_);
-    std::error_code error;
-    std::filesystem::create_directories(path.parent_path(), error);
-    // Written next to the file and renamed over it, like the save.
-    const std::filesystem::path temporary = path.string() + ".tmp";
-    {
-        std::ofstream out(temporary);
-        out << score << '\n';
-        if (!out.flush()) {
-            out.close();
-            std::filesystem::remove(temporary, error);
-            return;
-        }
-    }
-    std::filesystem::rename(temporary, path, error);
 }
 
 }  // namespace btb

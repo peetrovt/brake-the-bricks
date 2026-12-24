@@ -3,6 +3,7 @@
 #include "audio/Audio.h"
 #include "core/GameConstants.h"
 #include "game/GameState.h"
+#include "game/HighScores.h"
 #include "game/Level.h"
 #include "game/SaveFile.h"
 #include "game/Settings.h"
@@ -35,8 +36,8 @@ public:
     Game& operator=(const Game&) = delete;
 
     // Writes the game in progress to the save file, or removes the file when there is nothing to resume.
-    // Also writes the best score, which is kept in its own file next to the save.
-    void save() const;
+    // A high score whose initials are still being entered is kept with them as they are.
+    void save();
 
     // `key` is a GLFW key code.
     void onKeyPress(int key);
@@ -58,7 +59,8 @@ public:
     // Whether the window should fill the screen; F11 and the settings menu change it.
     bool fullscreen() const { return settings_.fullscreen; }
     void toggleFullscreen();
-    bool menuOpen() const { return screen_.menu != Menu::None; }
+    // A menu, the initials of a high score or the high score table is up: directions choose rather than move.
+    bool menuOpen() const { return screen_.menu != Menu::None || screen_.enteringInitials || screen_.showingScores; }
     // Whether the player can move the paddle now.
     bool paddleMoves() const;
 
@@ -104,6 +106,11 @@ private:
     // Returns true if any ball was stuck to the paddle.
     bool releaseStuckBalls();
     void loseLife();
+    // After a game over or the last level: asks for initials if the score makes the table.
+    void endGame();
+    void confirmInitials();
+    void onInitialsKey(int key);
+    void closeScores();
     void applyPowerUp(const PowerUp& powerUp);
     void showMessage(Phase phase, const std::string& message);
     // `x` is where on the field it happens, for the stereo position.
@@ -146,6 +153,7 @@ private:
     SaveFile saveFile_;
     SettingsFile settingsFile_;
     Settings settings_;
+    HighScoreFile highScoreFile_;
     Screen screen_;
     bool quitRequested_ = false;
     double pendingSeconds_ = 0.0;  // real time not yet turned into game steps

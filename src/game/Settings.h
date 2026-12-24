@@ -11,6 +11,7 @@ struct Settings {
     int musicVolume = kMaxVolume;  // 0 .. kMaxVolume
     int soundVolume = kMaxVolume;  // the sound effects
     bool fullscreen = false;
+    std::string initials = "AAA";  // the last ones entered for a high score, offered again next time
 };
 
 // settings.txt next to the save file: one "name value" line per setting.

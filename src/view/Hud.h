@@ -1,6 +1,7 @@
 #pragma once
 
 #include "game/GameState.h"
+#include "game/HighScores.h"
 #include "game/Settings.h"
 #include "graphics/Art.h"
 
@@ -44,6 +45,15 @@ struct Screen {
     Menu menu = Menu::None;  // freezes the game like the help does
     int menuChoice = 0;      // 0 is the first one, which never loses anything
     Menu menuBehindSettings = Menu::Pause;  // where Back in the settings goes
+
+    // After a game that made the high score table: the initials being entered, then the table.
+    bool enteringInitials = false;
+    std::string initials;
+    int initialsCursor = 0;
+    bool showingScores = false;
+    int highlightRank = -1;           // the entry just made, or -1
+    bool scoresFromMenu = false;      // the pause menu opened the table, and gets it back when it closes
+    std::vector<HighScore> highScores;
     int bestScore = 0;       // includes the game in progress
     bool newBest = false;    // the game in progress has beaten the best score from before it
     int levelCount = 0;
@@ -69,6 +79,8 @@ private:
     void drawPanels(const GameState& state, const Screen& screen) const;
     void drawHelp() const;
     void drawMenu(const MenuView& menu) const;
+    void drawInitials(const GameState& state, const Screen& screen) const;
+    void drawHighScores(const Screen& screen) const;
 
     const Art& art_;
 };

@@ -47,7 +47,7 @@ The field is 1920x1080. The window opens at 80% of the screen and keeps the aspe
 | Enter | Left click, except to pause | Start | Start / pause (opens the pause menu) / next level |
 | Arrows, then Enter | Point and click | Stick or D-pad, then A | Choose in a menu |
 | H or F1 | | Y | Help |
-| Esc | | Back | Pause menu: resume, restart the level, settings, quit |
+| Esc | | Back | Pause menu: resume, restart the level, high scores, settings, quit |
 | M | | | Mute / unmute everything |
 | F11 | | | Fullscreen |
 
@@ -83,8 +83,11 @@ in turn.
 - 10 points per broken brick, 5 per crack, 10 per caught power-up.
 - Combos: bricks broken within 0.6 s of each other multiply the points for broken bricks (gold bonus included): ×2 from
   the 4th brick, ×3 from the 8th, and so on.
-- The best score is shown under the score and kept in `best.txt` next to the save file
-  (`~/.local/share/brake-the-bricks/` by default, `%APPDATA%\brake-the-bricks\` on Windows).
+- High scores: a game that ends in the top ten asks for your initials (type them, or Up / Down and Left / Right, or
+  the D-pad and A), then shows the table with the level reached and the date. The pause menu shows it too. The best
+  score is shown under the score. The table is kept in `scores.txt` next to the save file
+  (`~/.local/share/brake-the-bricks/` by default, `%APPDATA%\brake-the-bricks\` on Windows); the best score from an
+  older version's `best.txt` becomes its first entry.
 - Where the ball hits the paddle sets its angle: the ends send it off at up to 60 degrees.
 
 | Power-up | Effect |

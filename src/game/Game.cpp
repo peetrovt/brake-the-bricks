@@ -85,12 +85,14 @@ Game::Game(const std::string& dataDir, std::string savePath)
       hud_(art_),
       levels_(loadLevels(dataDir + "/assets/levels")),
       saveFile_(savePath),
-      settingsFile_(savePath) {
+      settingsFile_(savePath),
+      highScoreFile_(savePath) {
     settings_ = settingsFile_.load();
     mixer_.setMusicVolume(static_cast<float>(settings_.musicVolume) / Settings::kMaxVolume);
     mixer_.setEffectsVolume(static_cast<float>(settings_.soundVolume) / Settings::kMaxVolume);
     screen_.levelCount = static_cast<int>(levels_.size());
-    screen_.bestScore = saveFile_.loadBestScore();
+    screen_.highScores = highScoreFile_.load();
+    screen_.bestScore = screen_.highScores.empty() ? 0 : screen_.highScores.front().score;
 
     static_assert(kSoundFiles.size() == kSoundCount, "one file per Game::Sound");
     for (int i = 0; i < kSoundCount; ++i) {
@@ -107,8 +109,10 @@ Game::Game(const std::string& dataDir, std::string savePath)
     }
 }
 
-void Game::save() const {
-    saveFile_.saveBestScore(screen_.bestScore);
+void Game::save() {
+    if (screen_.enteringInitials) {
+        confirmInitials();  // closing the window keeps the score, with the initials as they are
+    }
     saveFile_.save(state_);
 }
 
@@ -223,6 +227,7 @@ int Game::menuItemCount() const {
         case Menu::Start:
             return 2;
         case Menu::Pause:
+            return 5;
         case Menu::Settings:
             return 4;
         case Menu::None:
@@ -247,7 +252,7 @@ MenuView Game::menuView() const {
             if (state_.phase != Phase::GameOver && state_.phase != Phase::Won) {
                 view.note = "Quitting saves your game.";
             }
-            view.items = {{"Resume"}, {"Restart level"}, {"Settings"}, {"Quit"}};
+            view.items = {{"Resume"}, {"Restart level"}, {"High scores"}, {"Settings"}, {"Quit"}};
             view.hint = "Up / Down - Choose    Enter - Confirm    Esc - Resume";
             break;
         case Menu::Settings:
@@ -274,7 +279,7 @@ void Game::onMenuKey(int key) {
                 quitRequested_ = true;  // nothing has been played yet, and the saved game stays
             } else if (screen_.menu == Menu::Settings) {
                 openMenu(screen_.menuBehindSettings);
-                screen_.menuChoice = 2;  // back on Settings
+                screen_.menuChoice = 3;  // back on Settings
             } else {
                 resume();
             }
@@ -384,6 +389,12 @@ void Game::chooseFromMenu() {
                     restartLevel();
                     break;
                 case 2:
+                    screen_.menu = Menu::None;
+                    screen_.showingScores = true;
+                    screen_.highlightRank = -1;
+                    screen_.scoresFromMenu = true;
+                    break;
+                case 3:
                     screen_.menuBehindSettings = Menu::Pause;
                     openMenu(Menu::Settings);
                     break;
@@ -395,7 +406,7 @@ void Game::chooseFromMenu() {
         case Menu::Settings:
             if (choice == 3) {
                 openMenu(screen_.menuBehindSettings);
-                screen_.menuChoice = 2;
+                screen_.menuChoice = 3;
             } else {
                 changeSetting(choice, 1, true);  // Enter steps a volume up and round, so a gamepad's A is enough
             }
@@ -406,6 +417,16 @@ void Game::chooseFromMenu() {
 }
 
 void Game::onKeyPress(int key) {
+    if (screen_.enteringInitials) {
+        onInitialsKey(key);
+        return;
+    }
+    if (screen_.showingScores) {
+        if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_ESCAPE || key == GLFW_KEY_SPACE) {
+            closeScores();
+        }
+        return;
+    }
     if (screen_.menu != Menu::None) {
         onMenuKey(key);
         return;
@@ -518,6 +539,22 @@ void Game::onDebugKey(int key) {
 }
 
 void Game::onMainButton() {
+    if (screen_.enteringInitials) {
+        if (visuals_.bannerSeconds() < kBannerHoldSeconds) {
+            return;  // probably still meant as a shot
+        }
+        // A steps along the letters and finishes on the last one; a click finishes.
+        if (screen_.initialsCursor < kInitialsLength - 1) {
+            onInitialsKey(GLFW_KEY_RIGHT);
+        } else {
+            confirmInitials();
+        }
+        return;
+    }
+    if (screen_.showingScores) {
+        closeScores();
+        return;
+    }
     if (screen_.helpVisible) {
         onKeyPress(GLFW_KEY_H);
         return;
@@ -544,6 +581,14 @@ void Game::onMainButton() {
 }
 
 void Game::onBackButton() {
+    if (screen_.enteringInitials) {
+        onInitialsKey(GLFW_KEY_LEFT);
+        return;
+    }
+    if (screen_.showingScores) {
+        closeScores();
+        return;
+    }
     if (screen_.helpVisible || screen_.menu == Menu::Pause || screen_.menu == Menu::Settings) {
         onKeyPress(GLFW_KEY_ESCAPE);
     }
@@ -561,6 +606,12 @@ void Game::onMouseMove(float x, float y) {
 }
 
 void Game::onClick(float x, float y) {
+    if (screen_.enteringInitials) {
+        if (visuals_.bannerSeconds() >= kBannerHoldSeconds) {
+            confirmInitials();
+        }
+        return;
+    }
     if (screen_.menu != Menu::None) {
         const int count = menuItemCount();
         const int choice = Hud::menuChoiceAt(count, x, y);
@@ -581,12 +632,12 @@ void Game::onClick(float x, float y) {
 }
 
 bool Game::paddleMoves() const {
-    return !screen_.helpVisible && screen_.menu == Menu::None &&
+    return !screen_.helpVisible && screen_.menu == Menu::None && !screen_.enteringInitials && !screen_.showingScores &&
            (state_.phase == Phase::Ready || state_.phase == Phase::LifeLost || state_.phase == Phase::Playing);
 }
 
 void Game::update(double seconds, const PaddleInput& input) {
-    if (screen_.helpVisible || screen_.menu != Menu::None) {
+    if (screen_.helpVisible || screen_.menu != Menu::None || screen_.showingScores) {
         return;
     }
 
@@ -648,8 +699,7 @@ void Game::step(const PaddleInput& input) {
                     showMessage(Phase::LevelComplete, "Level " + std::to_string(state_.levelIndex + 1));
                 } else {
                     showMessage(Phase::Won, "WIN!");
-                    screen_.bestScore = std::max(screen_.bestScore, state_.score);
-                    saveFile_.saveBestScore(screen_.bestScore);
+                    endGame();
                 }
             }
             break;
@@ -1007,6 +1057,71 @@ bool Game::releaseStuckBalls() {
     return released;
 }
 
+void Game::endGame() {
+    screen_.bestScore = std::max(screen_.bestScore, state_.score);
+    if (qualifies(screen_.highScores, state_.score)) {
+        screen_.enteringInitials = true;
+        screen_.initials = settings_.initials;
+        screen_.initialsCursor = 0;
+    }
+}
+
+void Game::confirmInitials() {
+    const HighScore entry{state_.score, state_.levelIndex + 1, screen_.initials, today()};
+    screen_.highlightRank = insertHighScore(screen_.highScores, entry);
+    highScoreFile_.save(screen_.highScores);
+    settings_.initials = screen_.initials;
+    settingsFile_.save(settings_);
+    screen_.enteringInitials = false;
+    screen_.showingScores = true;
+    screen_.scoresFromMenu = false;
+    playSound(Sound::ExtraLife);
+}
+
+void Game::onInitialsKey(int key) {
+    char& letter = screen_.initials[screen_.initialsCursor];
+    if (key >= GLFW_KEY_A && key <= GLFW_KEY_Z) {
+        letter = static_cast<char>('A' + (key - GLFW_KEY_A));
+        screen_.initialsCursor = std::min(screen_.initialsCursor + 1, kInitialsLength - 1);
+        playSound(Sound::UiHover);
+        return;
+    }
+    switch (key) {
+        case GLFW_KEY_UP:
+            letter = letter >= 'Z' ? 'A' : static_cast<char>(letter + 1);
+            playSound(Sound::UiHover);
+            break;
+        case GLFW_KEY_DOWN:
+            letter = letter <= 'A' ? 'Z' : static_cast<char>(letter - 1);
+            playSound(Sound::UiHover);
+            break;
+        case GLFW_KEY_LEFT:
+        case GLFW_KEY_BACKSPACE:
+            screen_.initialsCursor = std::max(screen_.initialsCursor - 1, 0);
+            playSound(Sound::UiHover);
+            break;
+        case GLFW_KEY_RIGHT:
+            screen_.initialsCursor = std::min(screen_.initialsCursor + 1, kInitialsLength - 1);
+            playSound(Sound::UiHover);
+            break;
+        case GLFW_KEY_ENTER:
+        case GLFW_KEY_KP_ENTER:
+        case GLFW_KEY_ESCAPE:  // keeps the score with the initials shown, rather than losing it
+            confirmInitials();
+            break;
+    }
+}
+
+void Game::closeScores() {
+    screen_.showingScores = false;
+    screen_.highlightRank = -1;
+    playSound(Sound::UiClick);
+    if (screen_.scoresFromMenu) {
+        openMenu(Menu::Pause);
+        screen_.menuChoice = 2;
+    }
+}
+
 void Game::loseLife() {
     if (--state_.lives > 0) {
         resetPaddleAndBall();
@@ -1015,8 +1130,7 @@ void Game::loseLife() {
     } else {
         showMessage(Phase::GameOver, "GAME OVER");
         playSound(Sound::GameOver);
-        screen_.bestScore = std::max(screen_.bestScore, state_.score);
-        saveFile_.saveBestScore(screen_.bestScore);
+        endGame();
     }
 }
 

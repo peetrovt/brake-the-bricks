@@ -1,6 +1,7 @@
 #include "game/Settings.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <system_error>
@@ -25,14 +26,18 @@ Settings SettingsFile::load() const {
     }
     std::ifstream in(path_);
     std::string name;
-    int value = 0;
+    std::string value;
     while (in >> name >> value) {
+        const int number = std::atoi(value.c_str());
         if (name == "music") {
-            settings.musicVolume = std::clamp(value, 0, Settings::kMaxVolume);
+            settings.musicVolume = std::clamp(number, 0, Settings::kMaxVolume);
         } else if (name == "sound") {
-            settings.soundVolume = std::clamp(value, 0, Settings::kMaxVolume);
+            settings.soundVolume = std::clamp(number, 0, Settings::kMaxVolume);
         } else if (name == "fullscreen") {
-            settings.fullscreen = value != 0;
+            settings.fullscreen = number != 0;
+        } else if (name == "initials" && value.size() == 3 &&
+                   std::all_of(value.begin(), value.end(), [](char c) { return c >= 'A' && c <= 'Z'; })) {
+            settings.initials = value;
         }
     }
     return settings;
@@ -52,6 +57,7 @@ void SettingsFile::save(const Settings& settings) const {
         out << "music " << settings.musicVolume << '\n';
         out << "sound " << settings.soundVolume << '\n';
         out << "fullscreen " << (settings.fullscreen ? 1 : 0) << '\n';
+        out << "initials " << settings.initials << '\n';
         if (!out.flush()) {
             out.close();
             std::filesystem::remove(temporary, error);
