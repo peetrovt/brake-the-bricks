@@ -30,6 +30,7 @@ sets its place. To add a level, copy a file, give it a new number and edit it.
   | `$` | gold, 1 hit, 50 extra points |
   | `#` | obsidian, never breaks and is not needed to finish the level |
   | `X` | explosive, 1 hit, breaks the bricks around it (not obsidian); a blast sets off other explosive bricks |
+  | `H` | healing, 3 hits, mends a crack every 3 seconds it is not hit |
   | `<` `>` | moving, 2 hits, slides left or right to start with and turns back at a wall or another brick; leave `.` cells for it to move in |
   | `.` | no brick |
 

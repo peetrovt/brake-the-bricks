@@ -27,6 +27,7 @@ All art is made for a **1920×1080** screen. Every PNG has transparency except `
   | gold | 1 | a–b | bonus points |
   | obsidian | indestructible | a | bronze frame |
   | explosive | 1 | a | breaks its neighbours; added for this game, obsidian's frame around red-hot stone |
+  | healing | 3 | a–d | mends its cracks; added for this game, granite as rose quartz, cracked with both `cracks/` overlays |
   | moving | 2 | a–b | slides sideways; added for this game, limestone in lapis blue with carved arrows, cracked with `cracks/crack_overlay_1.png` |
 
 - **cracks/**: generic crack overlays (stage 1 and 2), drawn over the brick types added for this game when they crack.

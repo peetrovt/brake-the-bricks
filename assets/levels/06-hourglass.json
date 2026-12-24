@@ -2,15 +2,15 @@
   "name": "Hourglass",
   "ballSpeed": 800,
   "bricks": [
-    "$SLSL$J$LSLS$",
+    "$SLSL$H$LSLS$",
     "SSJLSSSLJSS",
     "SSSSLSSSS",
     "##SSS##",
-    "SSSSS",
-    "SSJSS",
+    "SSHSS",
+    "SSHSS",
     "JSS$SSJ",
     "SSLSSSLSS",
     "SS$JSJSJ$SS",
-    "LS$GSSSSSG$SL"
+    "LS$GSSHSSG$SL"
   ]
 }

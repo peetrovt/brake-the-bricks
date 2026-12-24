@@ -7,7 +7,7 @@ namespace {
 
 const char* brickTypeName(int type) {
     static const std::array<const char*, kBrickTypeCount> names = {
-        "sandstone", "limestone", "granite", "jade", "gold", "obsidian", "explosive", "moving",
+        "sandstone", "limestone", "granite", "jade", "gold", "obsidian", "explosive", "moving", "healing",
     };
     return names[type];
 }
@@ -30,6 +30,7 @@ bool hasCrackSprites(BrickType type) {
 const Animation& Art::shatter(BrickType type) const {
     switch (type) {
         case BrickType::Explosive:
+        case BrickType::Healing:
             return *shatterAnimations[static_cast<int>(BrickType::Granite)];
         case BrickType::Moving:
             return *shatterAnimations[static_cast<int>(BrickType::Limestone)];

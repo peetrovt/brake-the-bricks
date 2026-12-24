@@ -465,6 +465,7 @@ void Game::step(const PaddleInput& input) {
         case Phase::Playing:
             movePaddle(input, seconds);
             moveBricks(seconds);
+            healBricks(seconds);
             moveBalls(seconds);
             if (state_.balls.empty()) {
                 loseLife();
@@ -506,6 +507,21 @@ void Game::moveBricks(float seconds) {
         if (blocked) {
             brick.x = from;
             brick.vx = -brick.vx;
+        }
+    }
+}
+
+void Game::healBricks(float seconds) {
+    for (Brick& brick : state_.bricks) {
+        if (brick.type != BrickType::Healing || brick.cracks() == 0) {
+            continue;
+        }
+        brick.healSeconds += seconds;
+        if (brick.healSeconds >= Brick::kHealSeconds) {
+            brick.healSeconds = 0.0f;
+            ++brick.hitsLeft;
+            visuals_.spawn(*art_.hitFlash, brick.centerX(), brick.centerY(), 0.0f, gfx::Blend::Additive);
+            playSound(Sound::UiHover, brick.centerX(), 0.5f);
         }
     }
 }

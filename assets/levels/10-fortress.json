@@ -2,14 +2,14 @@
   "name": "Fortress",
   "ballSpeed": 950,
   "bricks": [
-    "$LLSS#S#SSLL$",
+    "$LLSS#H#SSLL$",
     "LSLJJJSJJJLSL",
     "L#GXLLSLLXG#L",
     "SLSSS$J$SSSLS",
-    "SGSS#$L$#SSGS",
+    "SGHS#$L$#SHGS",
     "S#SSJLXLJSS#S",
     "LLLSLJGJLSLLL",
-    "SSSG$#G#$GSSS",
+    "SSSG$HGH$GSSS",
     "GXSLSSLSSLSXG",
     "LLLSSJSJSSLLL"
   ]

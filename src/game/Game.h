@@ -80,6 +80,8 @@ private:
     void movePaddle(const PaddleInput& input, float seconds);
     // Slides the moving bricks, turning them back at the walls and at other bricks.
     void moveBricks(float seconds);
+    // Mends a crack of each healing brick that has been left alone long enough.
+    void healBricks(float seconds);
     void moveBalls(float seconds);
     void moveLasers(float seconds);
     // Never a Multiball while there are several balls or another Multiball is falling.

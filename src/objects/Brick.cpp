@@ -7,6 +7,7 @@ int brickMaxHits(BrickType type) {
         case BrickType::Limestone:
             return 2;
         case BrickType::Granite:
+        case BrickType::Healing:
             return 3;
         case BrickType::Moving:
             return 2;
@@ -41,6 +42,7 @@ bool Brick::hit(bool smash) {
         return true;
     }
     --hitsLeft;
+    healSeconds = 0.0f;
     return false;
 }
 
