@@ -47,7 +47,7 @@ The field is 1920x1080. The window opens at 80% of the screen and keeps the aspe
 | Enter | Left click, except to pause | Start | Start / pause (opens the pause menu) / next level |
 | Arrows, then Enter | Point and click | Stick or D-pad, then A | Choose in a menu |
 | H or F1 | | Y | Help |
-| Esc | | Back | Pause menu: resume, restart the level, high scores, settings, quit |
+| Esc | | Back | Pause menu: resume, restart the level, high scores, watch the last game, settings, quit |
 | M | | | Mute / unmute everything |
 | F11 | | | Fullscreen |
 
@@ -56,6 +56,12 @@ paddle goes. Any gamepad GLFW recognises works (button names are those of an Xbo
 pause or a finished level, and B closes the help and goes back in the menus.
 
 The game also pauses when its window loses focus.
+
+Every game is recorded in `replay.txt` next to the save file: the starting state, the random seed and what was
+pressed at each game step. The game runs in fixed steps, so this replays it exactly (on the same build of the game).
+**Watch last game** in the pause menu plays it back, and after 20 seconds on the title screen the demo plays your last
+game if it lasted at least 30 seconds, or else the one in `assets/replays/demo.txt`. Any key, click or button stops a
+replay and brings your own game back as it was.
 
 The pause menu has **Settings**: music and sound-effect volumes (0 to 10; Left / Right, a click on the bar, or
 Enter to step up) and fullscreen. They are kept in `settings.txt` next to the save file. **Restart level** starts the
@@ -109,7 +115,9 @@ Running effects are shown top right with a bar for the time left.
 ## Layout
 
 - `src/main.cpp`: opens the window and runs the main loop
-- `src/game/`: the rules and the data they work on
+- `src/game/`: the rules and the data they work on, plus what is kept between runs
+  - `Replay.*`: recorded games, for Watch last game and the demo
+  - `HighScores.*`, `Settings.*`: `scores.txt` and `settings.txt`
   - `Game.*`: game states, collisions, power-ups, scoring, plus key presses and choosing the sounds
   - `GameState.h`: the data the rules work on, which is what gets saved
   - `Level.*`: reads the levels from `assets/levels/*.json` and lays out their bricks
@@ -125,10 +133,12 @@ Running effects are shown top right with a bar for the time left.
   - `Animation.*`: horizontal sprite strips, with the frame data from `assets/atlas.json` passed in by `Art`
   - `Art.*`: loads the images, animations and font
 - `src/audio/Audio.*`: loads the `.ogg` sounds and mixes them on the audio thread (silent if there is no sound device)
-- `src/core/`: small pieces used everywhere: field size and walls (`GameConstants.h`), `Rect.h` and `Random.*`
+- `src/core/`: small pieces used everywhere: field size and walls (`GameConstants.h`), `Rect.h` and `Random.*` (a seedable
+  generator for the rules, kept apart from the one for particles and sound so replays stay exact)
 
 - `assets/`: the Ancient Temple art pack
 - `assets/levels/`: the levels, one JSON file each
+- `assets/replays/demo.txt`: the demo shown on the title screen until you have played a game of your own
 - `assets/sounds/`: the sound effects and the looping temple ambience (Ogg Vorbis)
 - `third_party/miniaudio/`: `miniaudio.h` for audio output
 - `assets/fonts/`: Liberation Sans (Arial-compatible), used for all the game's text, and DejaVu Sans (see the `LICENSE-*.txt` files)

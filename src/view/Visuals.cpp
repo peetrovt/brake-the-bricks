@@ -20,7 +20,7 @@ constexpr float kSparkleSeconds = 3.0f;  // how long a cleared level keeps spark
 Visuals::Visuals(const Art& art) : art_(art) {
     for (int i = 0; i < kDustMoteCount; ++i) {
         // Part way through their lives, so the room is not empty at the start.
-        dustMotes_.push_back(makeDustMote(randomFloat(0.0f, 4.0f)));
+        dustMotes_.push_back(makeDustMote(effectRandomFloat(0.0f, 4.0f)));
     }
 }
 
@@ -38,11 +38,11 @@ void Visuals::shakeScreen(float pixels) {
 
 Visuals::Particle Visuals::makeDustMote(float age) const {
     return {art_.dustMoteImage.get(),
-            randomFloat(kWallLeft, kWallRight),
-            randomFloat(kCeiling, kFieldHeight),
-            randomFloat(-14.0f, 14.0f),
-            randomFloat(-18.0f, 6.0f),
-            randomFloat(5.0f, 10.0f),
+            effectRandomFloat(kWallLeft, kWallRight),
+            effectRandomFloat(kCeiling, kFieldHeight),
+            effectRandomFloat(-14.0f, 14.0f),
+            effectRandomFloat(-18.0f, 6.0f),
+            effectRandomFloat(5.0f, 10.0f),
             0.4f,
             gfx::Blend::Normal,
             true,
@@ -100,9 +100,9 @@ void Visuals::update(float seconds, GameState& state) {
     emberTimer_ -= seconds;
     if (emberTimer_ <= 0.0f) {
         emberTimer_ = kEmberInterval;
-        const float x = kTorchX[randomInt(static_cast<int>(kTorchX.size()))];
-        embers_.push_back({art_.emberImage.get(), x + randomFloat(-12.0f, 12.0f), kTorchY - randomFloat(30.0f, 80.0f),
-                           randomFloat(-25.0f, 25.0f), randomFloat(-150.0f, -60.0f), randomFloat(0.7f, 1.5f), 1.0f,
+        const float x = kTorchX[effectRandomInt(static_cast<int>(kTorchX.size()))];
+        embers_.push_back({art_.emberImage.get(), x + effectRandomFloat(-12.0f, 12.0f), kTorchY - effectRandomFloat(30.0f, 80.0f),
+                           effectRandomFloat(-25.0f, 25.0f), effectRandomFloat(-150.0f, -60.0f), effectRandomFloat(0.7f, 1.5f), 1.0f,
                            gfx::Blend::Additive, false, 0.0f});
     }
 
@@ -111,14 +111,14 @@ void Visuals::update(float seconds, GameState& state) {
     if ((state.phase == Phase::LevelComplete || state.phase == Phase::Won) && bannerSeconds_ < kSparkleSeconds &&
         sparkleTimer_ <= 0.0f) {
         sparkleTimer_ = kSparkleInterval;
-        spawn(*art_.sparkleBurst, randomFloat(kWallLeft + 128.0f, kWallRight - 128.0f),
-              randomFloat(kCeiling + 128.0f, 900.0f), 0.0f, gfx::Blend::Additive);
+        spawn(*art_.sparkleBurst, effectRandomFloat(kWallLeft + 128.0f, kWallRight - 128.0f),
+              effectRandomFloat(kCeiling + 128.0f, 900.0f), 0.0f, gfx::Blend::Additive);
     }
 
     shakeSeconds_ = std::max(0.0f, shakeSeconds_ - seconds);
     const float shake = shakePixels_ * shakeSeconds_ / kShakeSeconds;
-    shakeX_ = shakeSeconds_ > 0.0f ? randomFloat(-shake, shake) : 0.0f;
-    shakeY_ = shakeSeconds_ > 0.0f ? randomFloat(-shake, shake) : 0.0f;
+    shakeX_ = shakeSeconds_ > 0.0f ? effectRandomFloat(-shake, shake) : 0.0f;
+    shakeY_ = shakeSeconds_ > 0.0f ? effectRandomFloat(-shake, shake) : 0.0f;
 }
 
 void Visuals::addTrail(float x, float y) {

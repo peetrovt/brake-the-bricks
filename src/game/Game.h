@@ -2,9 +2,11 @@
 
 #include "audio/Audio.h"
 #include "core/GameConstants.h"
+#include "core/Random.h"
 #include "game/GameState.h"
 #include "game/HighScores.h"
 #include "game/Level.h"
+#include "game/Replay.h"
 #include "game/SaveFile.h"
 #include "game/Settings.h"
 #include "graphics/Art.h"
@@ -130,7 +132,24 @@ private:
     // Remembers where the paddle and balls are, so draw() can place them between this and the next step.
     void rememberPositions();
     // Shortcuts for testing, only in debug builds.
+    static bool isDebugKey(int key);
     void onDebugKey(int key);
+    // Does what the player asked and records it in the replay.
+    void command(Command what, int argument = 0);
+    void perform(Command what, int argument);
+    // A recording starts with the first command of a game, or its first step in play (a game resumed mid-play): its
+    // state then and a fresh random seed.
+    void beginRecording();
+    void recordInput(const PaddleInput& input);
+    // The first level, waiting for the first launch of a new game, with nothing open: where the demo runs.
+    bool onTitle() const;
+    // Plays the last recorded game, or the bundled demo if there is none (or, for the demo, it is short), over the
+    // player's own game, which comes back when it ends or a key is pressed. Returns false if there is nothing to play.
+    bool startPlayback(bool demo);
+    void stopPlayback();
+    void updatePlayback(double seconds);
+    // The banner or message for the phase a loaded game or a replay starts in.
+    void showPhaseMessage();
     void openMenu(Menu menu);
     int menuItemCount() const;
     MenuView menuView() const;
@@ -162,6 +181,33 @@ private:
     HighScoreFile highScoreFile_;
     Screen screen_;
     bool quitRequested_ = false;
+
+    // The game being recorded, from its first step; written to replay.txt when it ends and whenever it is saved.
+    std::optional<Replay> recording_;
+    long recordedSteps_ = 0;
+    bool recordingEnds_ = false;  // the game ended during this step
+    std::string replayPath_;  // empty when saving is off
+    std::string demoPath_;    // the bundled demo
+
+    struct Playback {
+        Replay replay;
+        long step = 0;
+        size_t nextInput = 0;
+        size_t nextEvent = 0;
+        PaddleInput input;
+    };
+    std::optional<Playback> playback_;
+    // The player's game, put aside while a replay plays.
+    struct Stash {
+        GameState state;
+        std::string message;
+        std::mt19937 random;
+        Menu menu;
+        int menuChoice;
+    };
+    std::optional<Stash> stash_;
+    double idleSeconds_ = 0.0;               // on the title screen, towards the demo
+    std::optional<float> lastTargetX_;       // to notice the mouse moving the paddle
     double pendingSeconds_ = 0.0;  // real time not yet turned into game steps
 };
 

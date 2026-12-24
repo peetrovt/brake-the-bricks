@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <sstream>
 #include <system_error>
 #include <utility>
 
@@ -42,6 +43,19 @@ void SaveFile::save(const GameState& state) const {
     const std::filesystem::path temporary = path.string() + ".tmp";
     {
         std::ofstream out(temporary);
+        out << toText(state);
+        if (!out.flush()) {
+            out.close();
+            std::filesystem::remove(temporary, error);
+            return;
+        }
+    }
+    std::filesystem::rename(temporary, path, error);
+}
+
+std::string SaveFile::toText(const GameState& state) {
+    std::ostringstream out;
+    {
         out.precision(std::numeric_limits<float>::max_digits10);
         out << kSaveHeader << ' ' << kSaveVersion << '\n';
         out << "state " << static_cast<int>(state.phase) << '\n';
@@ -77,23 +91,25 @@ void SaveFile::save(const GameState& state) const {
         for (const Laser& laser : state.lasers) {
             out << laser.x << ' ' << laser.y << '\n';
         }
-        if (!out.flush()) {
-            out.close();
-            std::filesystem::remove(temporary, error);
-            return;
-        }
     }
-    std::filesystem::rename(temporary, path, error);
+    return out.str();
 }
 
 std::optional<GameState> SaveFile::load(int levelCount) const {
     if (path_.empty()) {
         return std::nullopt;
     }
-    std::ifstream in(path_);
-    if (!in) {
+    std::ifstream file(path_);
+    if (!file) {
         return std::nullopt;
     }
+    std::ostringstream text;
+    text << file.rdbuf();
+    return fromText(text.str(), levelCount);
+}
+
+std::optional<GameState> SaveFile::fromText(const std::string& text, int levelCount, bool anyPhase) {
+    std::istringstream in(text);
 
     // Each line starts with a name; a different one than expected fails the stream.
     auto expect = [&in](const char* name) {
@@ -192,9 +208,10 @@ std::optional<GameState> SaveFile::load(int levelCount) const {
     const bool resumable = restored == Phase::Ready || restored == Phase::Playing || restored == Phase::Paused ||
                            restored == Phase::LifeLost || restored == Phase::LevelComplete || restored == Phase::Won;
     const int levels = version >= kEndlessSince ? levelCount + kMaxEndlessRounds : levelCount;
-    if (!in || !resumable || level < 0 || level >= levels || lives < 1 || combo < 0 ||
+    const bool over = anyPhase && restored == Phase::GameOver;
+    if (!in || !(resumable || over) || level < 0 || level >= levels || (lives < 1 && !over) || combo < 0 ||
         paddleSize < 0 || paddleSize > static_cast<int>(PaddleSize::Wide) ||
-        (balls.empty() && restored != Phase::LevelComplete && restored != Phase::Won)) {
+        (balls.empty() && restored != Phase::LevelComplete && restored != Phase::Won && !over)) {
         return std::nullopt;
     }
 

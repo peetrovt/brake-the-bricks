@@ -64,6 +64,12 @@ void Hud::draw(const GameState& state, const Screen& screen, float bannerSeconds
         drawMessage(screen.message);
     }
     drawPanels(state, screen);
+    if (!screen.replayLabel.empty()) {
+        // In the gap between the frieze and the top row of bricks.
+        const std::string text = screen.replayLabel + " - press any key";
+        const float size = 34.0f;
+        art_.font->draw(text, (kFieldWidth - art_.font->width(text, size)) * 0.5f, 128.0f, size, kMessageColor);
+    }
     if (screen.helpVisible) {
         drawHelp();
     }

@@ -6,6 +6,7 @@
 #include <GLFW/glfw3.h>
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <optional>
 #include <utility>
 
@@ -27,6 +28,11 @@ constexpr int kMaxStepsPerUpdate = 60;
 
 // Extra points for a gold brick, on top of the usual 10.
 constexpr int kGoldBonus = 50;
+
+// The demo starts after this long on the title screen without a key, click or move.
+constexpr double kDemoDelaySeconds = 20.0;
+// The last game is shown as the demo if it lasted at least this many steps (30 s); otherwise the bundled one is.
+constexpr long kMinDemoSteps = 30 * 240;
 
 // How long a level's or game's end is shown before a click or A, which also fires lasers, can dismiss it.
 constexpr float kBannerHoldSeconds = 0.8f;
@@ -86,7 +92,10 @@ Game::Game(const std::string& dataDir, std::string savePath)
       levels_(loadLevels(dataDir + "/assets/levels")),
       saveFile_(savePath),
       settingsFile_(savePath),
-      highScoreFile_(savePath) {
+      highScoreFile_(savePath),
+      replayPath_(savePath.empty() ? std::string()
+                                   : (std::filesystem::path(savePath).parent_path() / "replay.txt").string()),
+      demoPath_(dataDir + "/assets/replays/demo.txt") {
     settings_ = settingsFile_.load();
     mixer_.setMusicVolume(static_cast<float>(settings_.musicVolume) / Settings::kMaxVolume);
     mixer_.setEffectsVolume(static_cast<float>(settings_.soundVolume) / Settings::kMaxVolume);
@@ -110,6 +119,14 @@ Game::Game(const std::string& dataDir, std::string savePath)
 }
 
 void Game::save() {
+    if (playback_) {
+        stopPlayback();
+    }
+    if (recording_) {
+        Replay soFar = *recording_;
+        soFar.steps = recordedSteps_;
+        saveReplay(soFar, replayPath_);
+    }
     if (screen_.enteringInitials) {
         confirmInitials();  // closing the window keeps the score, with the initials as they are
     }
@@ -128,7 +145,11 @@ bool Game::load() {
     visuals_.clearTexts();
     visuals_.clearLevel();
     pendingSeconds_ = 0.0;
+    showPhaseMessage();
+    return true;
+}
 
+void Game::showPhaseMessage() {
     // A game left mid-play comes back paused, so it waits for the player.
     switch (state_.phase) {
         case Phase::Ready:
@@ -143,14 +164,17 @@ bool Game::load() {
         case Phase::Won:
             showMessage(Phase::Won, "WIN!");
             break;
+        case Phase::GameOver:
+            showMessage(Phase::GameOver, "GAME OVER");
+            break;
         default:
             showMessage(Phase::Paused, "PAUSE");
             break;
     }
-    return true;
 }
 
 void Game::newGame() {
+    recording_.reset();  // the game being left was saved with its replay; the new one is recorded afresh
     state_.levelIndex = 0;
     state_.score = 0;
     screen_.newBest = false;
@@ -200,7 +224,7 @@ void Game::playSound(Sound sound, float x, float volume) {
 }
 
 void Game::playVariant(Sound first, float x, float volume) {
-    playSound(static_cast<Sound>(static_cast<int>(first) + randomInt(3)), x, volume);
+    playSound(static_cast<Sound>(static_cast<int>(first) + effectRandomInt(3)), x, volume);
 }
 
 void Game::launch() {
@@ -211,6 +235,9 @@ void Game::launch() {
 }
 
 void Game::pause() {
+    if (playback_) {
+        stopPlayback();  // the window lost the focus during a replay: back to the player's own game
+    }
     if (state_.phase != Phase::Playing) {
         return;
     }
@@ -230,7 +257,7 @@ int Game::menuItemCount() const {
         case Menu::Start:
             return 2;
         case Menu::Pause:
-            return 5;
+            return 6;
         case Menu::Settings:
             return 4;
         case Menu::None:
@@ -255,7 +282,7 @@ MenuView Game::menuView() const {
             if (state_.phase != Phase::GameOver) {
                 view.note = "Quitting saves your game.";
             }
-            view.items = {{"Resume"}, {"Restart level"}, {"High scores"}, {"Settings"}, {"Quit"}};
+            view.items = {{"Resume"}, {"Restart level"}, {"High scores"}, {"Watch last game"}, {"Settings"}, {"Quit"}};
             view.hint = "Up / Down - Choose    Enter - Confirm    Esc - Resume";
             break;
         case Menu::Settings:
@@ -282,7 +309,7 @@ void Game::onMenuKey(int key) {
                 quitRequested_ = true;  // nothing has been played yet, and the saved game stays
             } else if (screen_.menu == Menu::Settings) {
                 openMenu(screen_.menuBehindSettings);
-                screen_.menuChoice = 3;  // back on Settings
+                screen_.menuChoice = 4;  // back on Settings
             } else {
                 resume();
             }
@@ -386,7 +413,7 @@ void Game::chooseFromMenu() {
                     break;
                 case 1:
                     screen_.menu = Menu::None;
-                    restartLevel();
+                    command(Command::Restart);
                     break;
                 case 2:
                     screen_.menu = Menu::None;
@@ -395,6 +422,12 @@ void Game::chooseFromMenu() {
                     screen_.scoresFromMenu = true;
                     break;
                 case 3:
+                    screen_.menuChoice = 3;  // where the menu comes back to afterwards
+                    if (!startPlayback(false)) {
+                        playSound(Sound::PowerDownCurse);  // nothing to watch
+                    }
+                    break;
+                case 4:
                     screen_.menuBehindSettings = Menu::Pause;
                     openMenu(Menu::Settings);
                     break;
@@ -406,7 +439,7 @@ void Game::chooseFromMenu() {
         case Menu::Settings:
             if (choice == 3) {
                 openMenu(screen_.menuBehindSettings);
-                screen_.menuChoice = 3;
+                screen_.menuChoice = 4;
             } else {
                 changeSetting(choice, 1, true);  // Enter steps a volume up and round, so a gamepad's A is enough
             }
@@ -417,6 +450,11 @@ void Game::chooseFromMenu() {
 }
 
 void Game::onKeyPress(int key) {
+    idleSeconds_ = 0.0;
+    if (playback_) {
+        stopPlayback();
+        return;
+    }
     if (screen_.enteringInitials) {
         onInitialsKey(key);
         return;
@@ -460,11 +498,11 @@ void Game::onKeyPress(int key) {
         case GLFW_KEY_KP_ENTER:
             switch (state_.phase) {
                 case Phase::Ready:
-                    playSound(Sound::UiStoneDoor);
-                    launch();
-                    break;
                 case Phase::LifeLost:
-                    launch();
+                case Phase::GameOver:
+                case Phase::Won:
+                case Phase::LevelComplete:
+                    command(Command::Proceed);
                     break;
                 case Phase::Paused:
                     state_.phase = Phase::Playing;
@@ -472,6 +510,49 @@ void Game::onKeyPress(int key) {
                     break;
                 case Phase::Playing:
                     pause();
+                    break;
+            }
+            break;
+
+        case GLFW_KEY_SPACE:
+            if (state_.phase == Phase::Ready || state_.phase == Phase::LifeLost) {
+                command(Command::Launch);
+            } else if (state_.phase == Phase::Playing) {
+                command(Command::Fire);
+            }
+            break;
+
+        default:
+            if (kDebugKeys && isDebugKey(key)) {
+                command(Command::Debug, key);
+            }
+            break;
+    }
+}
+
+bool Game::isDebugKey(int key) {
+    return key == GLFW_KEY_Q || key == GLFW_KEY_W || key == GLFW_KEY_E || key == GLFW_KEY_R ||
+           (key >= GLFW_KEY_1 && key < GLFW_KEY_1 + kPowerUpKindCount);
+}
+
+void Game::command(Command what, int argument) {
+    if (!playback_) {
+        beginRecording();
+        recording_->events.push_back({recordedSteps_, what, argument});
+    }
+    perform(what, argument);
+}
+
+void Game::perform(Command what, int argument) {
+    switch (what) {
+        case Command::Proceed:
+            switch (state_.phase) {
+                case Phase::Ready:
+                    playSound(Sound::UiStoneDoor);
+                    launch();
+                    break;
+                case Phase::LifeLost:
+                    launch();
                     break;
                 case Phase::GameOver:
                     // Like the original, a new game continues from the level that was lost.
@@ -488,22 +569,137 @@ void Game::onKeyPress(int key) {
                     playSound(Sound::UiStoneDoor);
                     launch();
                     break;
+                default:
+                    break;
             }
             break;
+        case Command::Launch:
+            launch();
+            break;
+        case Command::Fire:
+            fire();
+            break;
+        case Command::Restart:
+            restartLevel();
+            break;
+        case Command::Debug:
+            onDebugKey(argument);
+            break;
+    }
+}
 
-        case GLFW_KEY_SPACE:
-            if (state_.phase == Phase::Ready || state_.phase == Phase::LifeLost) {
-                launch();
-            } else if (state_.phase == Phase::Playing) {
-                fire();
-            }
-            break;
+void Game::beginRecording() {
+    if (recording_ || playback_) {
+        return;
+    }
+    recording_.emplace();
+    recording_->seed = newRandomSeed();
+    seedRandom(recording_->seed);
+    recording_->startState = SaveFile::toText(state_);
+    recordedSteps_ = 0;
+}
 
-        default:
-            if (kDebugKeys) {
-                onDebugKey(key);
-            }
+void Game::recordInput(const PaddleInput& input) {
+    const Replay::Input entry{recordedSteps_, input.direction, input.targetX.has_value(), input.targetX.value_or(0.0f)};
+    auto& inputs = recording_->inputs;
+    if (!inputs.empty()) {
+        const Replay::Input& last = inputs.back();
+        if (last.direction == entry.direction && last.hasTarget == entry.hasTarget &&
+            (!entry.hasTarget || last.targetX == entry.targetX)) {
+            return;  // only changes are kept
+        }
+    }
+    inputs.push_back(entry);
+}
+
+bool Game::onTitle() const {
+    return state_.phase == Phase::Ready && state_.levelIndex == 0 && state_.score == 0 &&
+           state_.lives == kPlayerDefaultLives && screen_.menu == Menu::None && !screen_.helpVisible &&
+           !screen_.enteringInitials && !screen_.showingScores && !playback_;
+}
+
+bool Game::startPlayback(bool demo) {
+    // The player's last game if it can be played (and, for the demo, is long enough), else the bundled demo.
+    std::optional<Replay> replay;
+    std::optional<GameState> start;
+    for (const std::string& path : {replayPath_, demoPath_}) {
+        replay = loadReplay(path);
+        if (!replay || (demo && path == replayPath_ && replay->steps < kMinDemoSteps)) {
+            continue;
+        }
+        start = SaveFile::fromText(replay->startState, static_cast<int>(levels_.size()), true);
+        if (start) {
             break;
+        }
+    }
+    if (!start) {
+        return false;
+    }
+    stash_ = Stash{state_, screen_.message, randomState(), screen_.menu, screen_.menuChoice};
+    state_ = std::move(*start);
+    seedRandom(replay->seed);
+    playback_.emplace();
+    playback_->replay = std::move(*replay);
+    screen_.menu = Menu::None;
+    screen_.replayLabel = demo ? "DEMO" : "REPLAY";
+    if (demo) {
+        mixer_.setEffectsVolume(0.0f);  // the title screen stays quiet
+    }
+    visuals_.clearTexts();
+    visuals_.clearLevel();
+    rememberPositions();
+    pendingSeconds_ = 0.0;
+    showPhaseMessage();
+    return true;
+}
+
+void Game::stopPlayback() {
+    if (!playback_) {
+        return;
+    }
+    playback_.reset();
+    state_ = std::move(stash_->state);
+    restoreRandom(stash_->random);
+    screen_.menu = stash_->menu;
+    screen_.menuChoice = stash_->menuChoice;
+    showMessage(state_.phase, stash_->message);
+    stash_.reset();
+    screen_.replayLabel.clear();
+    mixer_.setEffectsVolume(static_cast<float>(settings_.soundVolume) / Settings::kMaxVolume);
+    visuals_.clearTexts();
+    visuals_.clearLevel();
+    rememberPositions();
+    pendingSeconds_ = 0.0;
+    idleSeconds_ = 0.0;
+}
+
+void Game::updatePlayback(double seconds) {
+    visuals_.update(static_cast<float>(seconds), state_);
+    pendingSeconds_ += seconds;
+    int steps = 0;
+    while (pendingSeconds_ >= kStepSeconds && steps < kMaxStepsPerUpdate) {
+        pendingSeconds_ -= kStepSeconds;
+        ++steps;
+        Playback& playback = *playback_;
+        const Replay& replay = playback.replay;
+        if (playback.step >= replay.steps) {
+            stopPlayback();
+            return;
+        }
+        while (playback.nextEvent < replay.events.size() && replay.events[playback.nextEvent].step == playback.step) {
+            const Replay::Event& event = replay.events[playback.nextEvent++];
+            perform(event.command, event.argument);
+        }
+        while (playback.nextInput < replay.inputs.size() && replay.inputs[playback.nextInput].step == playback.step) {
+            const Replay::Input& input = replay.inputs[playback.nextInput++];
+            playback.input.direction = input.direction;
+            playback.input.targetX = input.hasTarget ? std::optional<float>(input.targetX) : std::nullopt;
+        }
+        step(playback.input);
+        ++playback.step;
+    }
+    if (steps == kMaxStepsPerUpdate) {
+        pendingSeconds_ = 0.0;
     }
 }
 
@@ -535,6 +731,11 @@ void Game::onDebugKey(int key) {
 }
 
 void Game::onMainButton() {
+    idleSeconds_ = 0.0;
+    if (playback_) {
+        stopPlayback();
+        return;
+    }
     if (screen_.enteringInitials) {
         if (visuals_.bannerSeconds() < kBannerHoldSeconds) {
             return;  // probably still meant as a shot
@@ -577,6 +778,11 @@ void Game::onMainButton() {
 }
 
 void Game::onBackButton() {
+    idleSeconds_ = 0.0;
+    if (playback_) {
+        stopPlayback();
+        return;
+    }
     if (screen_.enteringInitials) {
         onInitialsKey(GLFW_KEY_LEFT);
         return;
@@ -591,6 +797,7 @@ void Game::onBackButton() {
 }
 
 void Game::onMouseMove(float x, float y) {
+    idleSeconds_ = 0.0;
     if (screen_.menu == Menu::None) {
         return;
     }
@@ -602,6 +809,11 @@ void Game::onMouseMove(float x, float y) {
 }
 
 void Game::onClick(float x, float y) {
+    idleSeconds_ = 0.0;
+    if (playback_) {
+        stopPlayback();
+        return;
+    }
     if (screen_.enteringInitials) {
         if (visuals_.bannerSeconds() >= kBannerHoldSeconds) {
             confirmInitials();
@@ -628,13 +840,33 @@ void Game::onClick(float x, float y) {
 }
 
 bool Game::paddleMoves() const {
-    return !screen_.helpVisible && screen_.menu == Menu::None && !screen_.enteringInitials && !screen_.showingScores &&
+    return !playback_ && !screen_.helpVisible && screen_.menu == Menu::None && !screen_.enteringInitials && !screen_.showingScores &&
            (state_.phase == Phase::Ready || state_.phase == Phase::LifeLost || state_.phase == Phase::Playing);
 }
 
 void Game::update(double seconds, const PaddleInput& input) {
+    const bool moved = input.direction != 0.0f || input.targetX != lastTargetX_;
+    lastTargetX_ = input.targetX;
+    if (moved) {
+        idleSeconds_ = 0.0;
+    }
+    if (playback_) {
+        if (input.direction != 0.0f) {
+            stopPlayback();  // the arrow keys or a stick take over
+        } else {
+            updatePlayback(seconds);
+        }
+        return;
+    }
     if (screen_.helpVisible || screen_.menu != Menu::None || screen_.showingScores) {
         return;
+    }
+    idleSeconds_ += seconds;
+    if (onTitle() && idleSeconds_ >= kDemoDelaySeconds) {
+        idleSeconds_ = 0.0;
+        if (startPlayback(true)) {
+            return;
+        }
     }
 
     visuals_.update(static_cast<float>(seconds), state_);
@@ -644,12 +876,30 @@ void Game::update(double seconds, const PaddleInput& input) {
     while (pendingSeconds_ >= kStepSeconds && steps < kMaxStepsPerUpdate) {
         pendingSeconds_ -= kStepSeconds;
         ++steps;
+        // Before the first command, steps outside play only move the paddle, which the recording's start state
+        // catches when it begins: idling on the title or game-over screen records nothing.
+        if (state_.phase == Phase::Playing) {
+            beginRecording();
+        }
+        if (recording_) {
+            recordInput(input);
+        }
         step(input);
+        if (!recording_) {
+            continue;
+        }
+        ++recordedSteps_;
+        if (recordingEnds_) {
+            recordingEnds_ = false;
+            recording_->steps = recordedSteps_;
+            saveReplay(*recording_, replayPath_);
+            recording_.reset();  // the next game is a new recording
+        }
     }
     if (steps == kMaxStepsPerUpdate) {
         pendingSeconds_ = 0.0;
     }
-    if (state_.score > screen_.bestScore) {
+    if (state_.score > screen_.bestScore && !playback_) {
         screen_.bestScore = state_.score;
         screen_.newBest = true;
     }
@@ -1057,6 +1307,10 @@ bool Game::releaseStuckBalls() {
 }
 
 void Game::endGame() {
+    if (playback_) {
+        return;  // a replayed game over is not the player's
+    }
+    recordingEnds_ = true;  // written once the step that ended the game has counted
     screen_.bestScore = std::max(screen_.bestScore, state_.score);
     if (qualifies(screen_.highScores, state_.score)) {
         screen_.enteringInitials = true;

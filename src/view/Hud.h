@@ -54,6 +54,7 @@ struct Screen {
     int highlightRank = -1;           // the entry just made, or -1
     bool scoresFromMenu = false;      // the pause menu opened the table, and gets it back when it closes
     std::vector<HighScore> highScores;
+    std::string replayLabel;  // "DEMO" or "REPLAY" while one plays; empty otherwise
     int bestScore = 0;       // includes the game in progress
     bool newBest = false;    // the game in progress has beaten the best score from before it
     int levelCount = 0;

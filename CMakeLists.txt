@@ -58,6 +58,7 @@ add_executable(brake_the_bricks
     src/game/Game.cpp
     src/game/HighScores.cpp
     src/game/Level.cpp
+    src/game/Replay.cpp
     src/game/SaveFile.cpp
     src/game/Settings.cpp
     src/graphics/Animation.cpp
