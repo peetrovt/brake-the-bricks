@@ -16,10 +16,21 @@ constexpr float kBannerGrowSeconds = 0.35f;
 constexpr std::array<PowerUpKind, kEffectCount> kEffectIcons = {PowerUpKind::Fireball, PowerUpKind::Laser,
                                                                 PowerUpKind::Slow, PowerUpKind::Sticky};
 
-constexpr gfx::Rect kMenuPanel{660.0f, 330.0f, 600.0f, 420.0f};
+// Menus grow with their items, centred on the field.
+constexpr float kMenuWidth = 720.0f;
+constexpr float kMenuItemsTop = 190.0f;  // from the top of the panel
+constexpr float kMenuItemStep = 84.0f;
+constexpr float kMenuItemHeight = 68.0f;
+constexpr float kMenuBottom = 80.0f;  // below the last item, for the hint
 
-gfx::Rect menuButton(int choice) {
-    return {kMenuPanel.x + 100.0f, kMenuPanel.y + 190.0f + choice * 90.0f, kMenuPanel.w - 200.0f, 70.0f};
+gfx::Rect menuPanel(int count) {
+    const float height = kMenuItemsTop + count * kMenuItemStep + kMenuBottom;
+    return {(kFieldWidth - kMenuWidth) * 0.5f, (kFieldHeight - height) * 0.5f, kMenuWidth, height};
+}
+
+gfx::Rect menuButton(int count, int item) {
+    const gfx::Rect panel = menuPanel(count);
+    return {panel.x + 80.0f, panel.y + kMenuItemsTop + item * kMenuItemStep, panel.w - 160.0f, kMenuItemHeight};
 }
 
 const gfx::Color kMessageColor{1.0f, 0.82f, 0.42f, 1.0f};
@@ -28,7 +39,7 @@ const gfx::Color kWhite{1.0f, 1.0f, 1.0f, 1.0f};
 
 }  // namespace
 
-void Hud::draw(const GameState& state, const Screen& screen, float bannerSeconds) const {
+void Hud::draw(const GameState& state, const Screen& screen, float bannerSeconds, const MenuView* menu) const {
     if (state.phase == Phase::Ready || state.phase == Phase::LevelComplete || state.phase == Phase::GameOver ||
         state.phase == Phase::Won) {
         drawBanner(screen.message, bannerSeconds);
@@ -47,14 +58,14 @@ void Hud::draw(const GameState& state, const Screen& screen, float bannerSeconds
     if (screen.helpVisible) {
         drawHelp();
     }
-    if (screen.menu != Menu::None) {
-        drawMenu(state, screen);
+    if (menu) {
+        drawMenu(*menu);
     }
 }
 
-int Hud::menuChoiceAt(float x, float y) {
-    for (int i = 0; i < 2; ++i) {
-        const gfx::Rect button = menuButton(i);
+int Hud::menuChoiceAt(int count, float x, float y) {
+    for (int i = 0; i < count; ++i) {
+        const gfx::Rect button = menuButton(count, i);
         if (x >= button.x && x < button.x + button.w && y >= button.y && y < button.y + button.h) {
             return i;
         }
@@ -62,36 +73,51 @@ int Hud::menuChoiceAt(float x, float y) {
     return -1;
 }
 
-void Hud::drawMenu(const GameState& state, const Screen& screen) const {
-    const gfx::Rect& panel = kMenuPanel;
+gfx::Rect Hud::menuSlider(int count, int item) {
+    const gfx::Rect button = menuButton(count, item);
+    return {button.x + button.w * 0.45f, button.y + 22.0f, button.w * 0.5f, button.h - 44.0f};
+}
+
+void Hud::drawMenu(const MenuView& menu) const {
+    const int count = static_cast<int>(menu.items.size());
+    const gfx::Rect panel = menuPanel(count);
     gfx::fillRect({0.0f, 0.0f, kFieldWidth, kFieldHeight}, {0.0f, 0.0f, 0.0f, 0.55f});
     gfx::fillRect(panel, {0.13f, 0.09f, 0.05f, 0.96f});
 
     auto centred = [&](const std::string& text, float y, float size, const gfx::Color& color) {
         art_.font->draw(text, panel.x + (panel.w - art_.font->width(text, size)) * 0.5f, y, size, color);
     };
-    const bool start = screen.menu == Menu::Start;
-    std::string note;
-    if (start) {
-        note = "Saved game: level " + std::to_string(state.levelIndex + 1) + ", score " + std::to_string(state.score) +
-               ", lives " + std::to_string(state.lives);
-    } else if (state.phase != Phase::GameOver && state.phase != Phase::Won) {
-        note = "Your game will be saved.";
-    }
-    centred(start ? "Welcome back" : "Quit the game?", panel.y + 40.0f, 60.0f, kMessageColor);
-    centred(note, panel.y + 120.0f, 30.0f, {1.0f, 1.0f, 1.0f, 0.6f});
+    centred(menu.title, panel.y + 40.0f, 60.0f, kMessageColor);
+    centred(menu.note, panel.y + 120.0f, 30.0f, {1.0f, 1.0f, 1.0f, 0.6f});
 
-    const char* options[] = {start ? "Continue" : "Resume", start ? "New game" : "Quit"};
-    for (int i = 0; i < 2; ++i) {
-        const gfx::Rect button = menuButton(i);
-        const bool selected = i == screen.menuChoice;
+    const float size = 42.0f;
+    for (int i = 0; i < count; ++i) {
+        const MenuItem& item = menu.items[i];
+        const gfx::Rect button = menuButton(count, i);
+        const bool selected = i == menu.choice;
         gfx::fillRect(button, selected ? gfx::Color{0.45f, 0.32f, 0.15f, 1.0f} : gfx::Color{1.0f, 1.0f, 1.0f, 0.08f});
-        const float size = 42.0f;
-        art_.font->draw(options[i], button.x + (button.w - art_.font->width(options[i], size)) * 0.5f,
-                    button.y + (button.h - size * 1.15f) * 0.5f, size, selected ? kMessageColor : kWhite);
+        const gfx::Color color = selected ? kMessageColor : kWhite;
+        const float textY = button.y + (button.h - size * 1.15f) * 0.5f;
+        if (item.value.empty() && item.level < 0) {
+            art_.font->draw(item.label, button.x + (button.w - art_.font->width(item.label, size)) * 0.5f, textY, size, color);
+            continue;
+        }
+        art_.font->draw(item.label, button.x + 30.0f, textY, size, color);
+        if (item.level >= 0) {
+            // One block per step of the volume.
+            const gfx::Rect bar = menuSlider(count, i);
+            const float gap = 4.0f;
+            const float block = (bar.w - gap * (Settings::kMaxVolume - 1)) / Settings::kMaxVolume;
+            for (int step = 0; step < Settings::kMaxVolume; ++step) {
+                const bool lit = step < item.level;
+                gfx::fillRect({bar.x + step * (block + gap), bar.y, block, bar.h},
+                              lit ? color : gfx::Color{1.0f, 1.0f, 1.0f, 0.15f});
+            }
+        } else {
+            art_.font->draw(item.value, button.x + button.w - 30.0f - art_.font->width(item.value, size), textY, size, color);
+        }
     }
-    centred(std::string("Up / Down - Choose    Enter - Confirm    Esc - ") + (start ? "Quit" : "Back"),
-            panel.y + 380.0f, 22.0f, {1.0f, 1.0f, 1.0f, 0.6f});
+    centred(menu.hint, panel.y + panel.h - 55.0f, 22.0f, {1.0f, 1.0f, 1.0f, 0.6f});
 }
 
 void Hud::drawMessage(const std::string& text) const {
@@ -183,7 +209,7 @@ void Hud::drawHelp() const {
     };
     centred("Brake The Bricks 2.0", panel.y + 30.0f, 66.0f, kMessageColor);
     centred("Left / Right - Move    Enter - Start / Pause", panel.y + 115.0f, 33.0f, kWhite);
-    centred("Space - Launch / Fire lasers    M - Sound    F11 - Fullscreen    Esc - Quit", panel.y + 151.0f, 33.0f, kWhite);
+    centred("Space - Launch / Fire lasers    M - Sound    F11 - Fullscreen    Esc - Menu", panel.y + 151.0f, 33.0f, kWhite);
     centred("Mouse: move, click - Launch / Fire    Gamepad: stick, A - Launch / Fire, Start - Pause", panel.y + 187.0f,
             30.0f, kWhite);
 

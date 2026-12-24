@@ -62,6 +62,8 @@ struct Mixer::Impl {
     ma_device device{};
     bool deviceOpen = false;
     std::atomic<bool> muted{false};
+    std::atomic<float> musicVolume{1.0f};
+    std::atomic<float> effectsVolume{1.0f};
 
     // Clips only grow, and only before they are played; voices are shared with the audio thread under `lock`.
     std::vector<Clip> clips;
@@ -76,11 +78,14 @@ struct Mixer::Impl {
     void mix(float* out, ma_uint32 frameCount) {
         std::fill(out, out + frameCount * kChannels, 0.0f);
         std::lock_guard<std::mutex> guard(lock);
+        const float music = musicVolume;
+        const float effects = effectsVolume;
         for (Voice& voice : voices) {
             if (voice.clip < 0) {
                 continue;
             }
             const Clip& clip = clips[voice.clip];
+            const float gain = voice.looping ? music : effects;
             for (ma_uint32 i = 0; i < frameCount; ++i) {
                 if (voice.position >= clip.frames) {
                     if (!voice.looping || clip.frames == 0) {
@@ -90,8 +95,8 @@ struct Mixer::Impl {
                     voice.position = 0;
                 }
                 const float* frame = &clip.samples[voice.position * kChannels];
-                out[i * kChannels] += frame[0] * voice.left;
-                out[i * kChannels + 1] += frame[1] * voice.right;
+                out[i * kChannels] += frame[0] * voice.left * gain;
+                out[i * kChannels + 1] += frame[1] * voice.right * gain;
                 ++voice.position;
             }
         }
@@ -206,6 +211,22 @@ void Mixer::setMuted(bool muted) {
 
 bool Mixer::muted() const {
     return impl_->muted;
+}
+
+void Mixer::setMusicVolume(float volume) {
+    impl_->musicVolume = std::clamp(volume, 0.0f, 1.0f);
+}
+
+void Mixer::setEffectsVolume(float volume) {
+    impl_->effectsVolume = std::clamp(volume, 0.0f, 1.0f);
+}
+
+float Mixer::musicVolume() const {
+    return impl_->musicVolume;
+}
+
+float Mixer::effectsVolume() const {
+    return impl_->effectsVolume;
 }
 
 }  // namespace audio

@@ -28,6 +28,11 @@ public:
 
     void setMuted(bool muted);
     bool muted() const;
+    // 0..1, multiplying the volume given to loop() (music) and to play() (sound effects).
+    void setMusicVolume(float volume);
+    void setEffectsVolume(float volume);
+    float musicVolume() const;
+    float effectsVolume() const;
 
 private:
     struct Impl;

@@ -5,6 +5,7 @@
 #include "game/GameState.h"
 #include "game/Level.h"
 #include "game/SaveFile.h"
+#include "game/Settings.h"
 #include "graphics/Art.h"
 #include "view/Hud.h"
 #include "view/View.h"
@@ -47,13 +48,16 @@ public:
     // Positions on the field, in its pixels.
     void onMouseMove(float x, float y);
     void onClick(float x, float y);
-    // Pauses the game if it is being played (and saves it); does nothing otherwise.
+    // Pauses the game if it is being played (and saves it), with the pause menu open; does nothing otherwise.
     void pause();
     // Advances the game by `seconds` of real time.
     void update(double seconds, const PaddleInput& input);
     void draw() const;
-    // True once the player has chosen Quit in the menu that Esc opens.
+    // True once the player has chosen Quit in the pause menu (or Esc in the start menu).
     bool quitRequested() const { return quitRequested_; }
+    // Whether the window should fill the screen; F11 and the settings menu change it.
+    bool fullscreen() const { return settings_.fullscreen; }
+    void toggleFullscreen();
     bool menuOpen() const { return screen_.menu != Menu::None; }
     // Whether the player can move the paddle now.
     bool paddleMoves() const;
@@ -115,8 +119,18 @@ private:
     // Shortcuts for testing, only in debug builds.
     void onDebugKey(int key);
     void openMenu(Menu menu);
+    int menuItemCount() const;
+    MenuView menuView() const;
     void onMenuKey(int key);
     void chooseFromMenu();
+    // Closes the menu, carrying on with the game if it was paused.
+    void resume();
+    // Back to the start of the level, with the score it started with.
+    void restartLevel();
+    // Item 0 is the music volume, 1 the sound volume, 2 fullscreen. `wrap` takes a volume past the top back to 0.
+    void changeSetting(int item, int step, bool wrap);
+    // Sets the volumes and writes settings.txt.
+    void applySettings();
 
     audio::Mixer mixer_;
     std::array<int, kSoundCount> sounds_{};  // clip ids, -1 if the file could not be loaded
@@ -130,6 +144,8 @@ private:
     int trailSteps_ = 0;
 
     SaveFile saveFile_;
+    SettingsFile settingsFile_;
+    Settings settings_;
     Screen screen_;
     bool quitRequested_ = false;
     double pendingSeconds_ = 0.0;  // real time not yet turned into game steps

@@ -138,6 +138,8 @@ float Controls::applyGamepad(const GLFWgamepadstate& pad, bool focused) {
     const float tilt = std::max(std::abs(pad.axes[GLFW_GAMEPAD_AXIS_LEFT_X]), std::abs(pad.axes[GLFW_GAMEPAD_AXIS_LEFT_Y]));
     const bool tilted = tilt > (stickWasTilted_ ? kStickRelease : kStickTilt);
     const bool flicked = tilted && !stickWasTilted_;
+    const float stickX = pad.axes[GLFW_GAMEPAD_AXIS_LEFT_X];
+    const float stickY = pad.axes[GLFW_GAMEPAD_AXIS_LEFT_Y];
     // Remembered without the focus too, so a button held while coming back does not count as pressed.
     lastPad_ = pad;
     stickWasTilted_ = tilted;
@@ -147,9 +149,19 @@ float Controls::applyGamepad(const GLFWgamepadstate& pad, bool focused) {
 
     auto pressed = [&](int button) { return pad.buttons[button] && !last.buttons[button]; };
     if (game_.menuOpen()) {
-        if (flicked || pressed(GLFW_GAMEPAD_BUTTON_DPAD_UP) || pressed(GLFW_GAMEPAD_BUTTON_DPAD_DOWN) ||
-            pressed(GLFW_GAMEPAD_BUTTON_DPAD_LEFT) || pressed(GLFW_GAMEPAD_BUTTON_DPAD_RIGHT)) {
-            game_.onKeyPress(GLFW_KEY_DOWN);  // there are two choices, so every direction picks the other one
+        // The stick counts in the direction it was pushed furthest; down is positive.
+        const bool across = std::abs(stickX) > std::abs(stickY);
+        if (pressed(GLFW_GAMEPAD_BUTTON_DPAD_UP) || (flicked && !across && stickY < 0.0f)) {
+            game_.onKeyPress(GLFW_KEY_UP);
+        }
+        if (pressed(GLFW_GAMEPAD_BUTTON_DPAD_DOWN) || (flicked && !across && stickY > 0.0f)) {
+            game_.onKeyPress(GLFW_KEY_DOWN);
+        }
+        if (pressed(GLFW_GAMEPAD_BUTTON_DPAD_LEFT) || (flicked && across && stickX < 0.0f)) {
+            game_.onKeyPress(GLFW_KEY_LEFT);
+        }
+        if (pressed(GLFW_GAMEPAD_BUTTON_DPAD_RIGHT) || (flicked && across && stickX > 0.0f)) {
+            game_.onKeyPress(GLFW_KEY_RIGHT);
         }
     }
     if (pressed(GLFW_GAMEPAD_BUTTON_A)) {
@@ -169,7 +181,7 @@ float Controls::applyGamepad(const GLFWgamepadstate& pad, bool focused) {
     }
 
     const int dpad = pad.buttons[GLFW_GAMEPAD_BUTTON_DPAD_RIGHT] - pad.buttons[GLFW_GAMEPAD_BUTTON_DPAD_LEFT];
-    return dpad != 0 ? static_cast<float>(dpad) : stickDirection(pad.axes[GLFW_GAMEPAD_AXIS_LEFT_X]);
+    return dpad != 0 ? static_cast<float>(dpad) : stickDirection(stickX);
 }
 
 }  // namespace btb

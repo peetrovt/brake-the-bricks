@@ -84,7 +84,11 @@ Game::Game(const std::string& dataDir, std::string savePath)
       view_(art_),
       hud_(art_),
       levels_(loadLevels(dataDir + "/assets/levels")),
-      saveFile_(std::move(savePath)) {
+      saveFile_(savePath),
+      settingsFile_(savePath) {
+    settings_ = settingsFile_.load();
+    mixer_.setMusicVolume(static_cast<float>(settings_.musicVolume) / Settings::kMaxVolume);
+    mixer_.setEffectsVolume(static_cast<float>(settings_.soundVolume) / Settings::kMaxVolume);
     screen_.levelCount = static_cast<int>(levels_.size());
     screen_.bestScore = saveFile_.loadBestScore();
 
@@ -149,6 +153,7 @@ void Game::newGame() {
 }
 
 void Game::startLevel() {
+    state_.levelStartScore = state_.score;
     state_.bricks = buildLevel(levels_[state_.levelIndex]);
     visuals_.clearLevel();
     resetPaddleAndBall();
@@ -205,6 +210,7 @@ void Game::pause() {
     showMessage(Phase::Paused, "PAUSE");
     playSound(Sound::UiPause);
     save();
+    openMenu(Menu::Pause);
 }
 
 void Game::openMenu(Menu menu) {
@@ -212,23 +218,81 @@ void Game::openMenu(Menu menu) {
     screen_.menuChoice = 0;  // so pressing Enter by habit neither quits nor drops the saved game
 }
 
+int Game::menuItemCount() const {
+    switch (screen_.menu) {
+        case Menu::Start:
+            return 2;
+        case Menu::Pause:
+        case Menu::Settings:
+            return 4;
+        case Menu::None:
+            break;
+    }
+    return 0;
+}
+
+MenuView Game::menuView() const {
+    MenuView view;
+    view.choice = screen_.menuChoice;
+    switch (screen_.menu) {
+        case Menu::Start:
+            view.title = "Welcome back";
+            view.note = "Saved game: level " + std::to_string(state_.levelIndex + 1) + ", score " +
+                        std::to_string(state_.score) + ", lives " + std::to_string(state_.lives);
+            view.items = {{"Continue"}, {"New game"}};
+            view.hint = "Up / Down - Choose    Enter - Confirm    Esc - Quit";
+            break;
+        case Menu::Pause:
+            view.title = "Paused";
+            if (state_.phase != Phase::GameOver && state_.phase != Phase::Won) {
+                view.note = "Quitting saves your game.";
+            }
+            view.items = {{"Resume"}, {"Restart level"}, {"Settings"}, {"Quit"}};
+            view.hint = "Up / Down - Choose    Enter - Confirm    Esc - Resume";
+            break;
+        case Menu::Settings:
+            view.title = "Settings";
+            view.note = "M mutes everything at any time.";
+            view.items = {{"Music", "", settings_.musicVolume},
+                          {"Sound", "", settings_.soundVolume},
+                          {"Fullscreen", settings_.fullscreen ? "On" : "Off"},
+                          {"Back"}};
+            view.hint = "Up / Down - Choose    Left / Right - Change    Esc - Back";
+            break;
+        case Menu::None:
+            break;
+    }
+    return view;
+}
+
 void Game::onMenuKey(int key) {
+    const int count = menuItemCount();
     switch (key) {
         case GLFW_KEY_ESCAPE:
             playSound(Sound::UiClick);
             if (screen_.menu == Menu::Start) {
                 quitRequested_ = true;  // nothing has been played yet, and the saved game stays
+            } else if (screen_.menu == Menu::Settings) {
+                openMenu(screen_.menuBehindSettings);
+                screen_.menuChoice = 2;  // back on Settings
             } else {
-                screen_.menu = Menu::None;
+                resume();
             }
             break;
         case GLFW_KEY_UP:
+            screen_.menuChoice = (screen_.menuChoice + count - 1) % count;
+            playSound(Sound::UiHover);
+            break;
         case GLFW_KEY_DOWN:
+        case GLFW_KEY_TAB:
+            screen_.menuChoice = (screen_.menuChoice + 1) % count;
+            playSound(Sound::UiHover);
+            break;
         case GLFW_KEY_LEFT:
         case GLFW_KEY_RIGHT:
-        case GLFW_KEY_TAB:
-            screen_.menuChoice = 1 - screen_.menuChoice;
-            playSound(Sound::UiHover);
+            if (screen_.menu == Menu::Settings) {
+                changeSetting(screen_.menuChoice, key == GLFW_KEY_RIGHT ? 1 : -1, false);
+            }
             break;
         case GLFW_KEY_ENTER:
         case GLFW_KEY_KP_ENTER:
@@ -239,15 +303,105 @@ void Game::onMenuKey(int key) {
     }
 }
 
-void Game::chooseFromMenu() {
-    const Menu menu = screen_.menu;
+void Game::changeSetting(int item, int step, bool wrap) {
+    auto change = [&](int& volume) {
+        volume += step;
+        if (wrap && volume > Settings::kMaxVolume) {
+            volume = 0;
+        }
+        volume = std::clamp(volume, 0, Settings::kMaxVolume);
+    };
+    switch (item) {
+        case 0:
+            change(settings_.musicVolume);
+            break;
+        case 1:
+            change(settings_.soundVolume);
+            break;
+        case 2:
+            settings_.fullscreen = !settings_.fullscreen;
+            break;
+        default:
+            return;
+    }
+    applySettings();
+    playSound(Sound::UiHover);  // at the new sound volume
+}
+
+void Game::applySettings() {
+    mixer_.setMusicVolume(static_cast<float>(settings_.musicVolume) / Settings::kMaxVolume);
+    mixer_.setEffectsVolume(static_cast<float>(settings_.soundVolume) / Settings::kMaxVolume);
+    settingsFile_.save(settings_);
+}
+
+void Game::toggleFullscreen() {
+    settings_.fullscreen = !settings_.fullscreen;
+    settingsFile_.save(settings_);
+}
+
+void Game::resume() {
     screen_.menu = Menu::None;
-    if (menu == Menu::Quit) {
-        quitRequested_ = screen_.menuChoice == 1;
-    } else if (screen_.menuChoice == 1) {
-        newGame();
-    } else if (state_.phase == Phase::Paused) {
-        state_.phase = Phase::Playing;  // choosing to continue is enough, without another Enter to unpause
+    if (state_.phase == Phase::Paused) {
+        state_.phase = Phase::Playing;  // choosing to resume is enough, without another Enter to unpause
+    }
+}
+
+void Game::restartLevel() {
+    if (state_.phase == Phase::GameOver || state_.phase == Phase::Won) {
+        // Like Enter after a game over: the level again, with a fresh score and lives.
+        state_.score = 0;
+        screen_.newBest = false;
+        state_.lives = kPlayerDefaultLives;
+        if (state_.phase == Phase::Won) {
+            state_.levelIndex = static_cast<int>(levels_.size()) - 1;
+        }
+    } else {
+        state_.score = state_.levelStartScore;
+    }
+    startLevel();
+    showMessage(Phase::Ready, kStartMessage);
+    playSound(Sound::UiStoneDoor);
+}
+
+void Game::chooseFromMenu() {
+    const int choice = screen_.menuChoice;
+    switch (screen_.menu) {
+        case Menu::Start:
+            if (choice == 1) {
+                screen_.menu = Menu::None;
+                newGame();
+            } else {
+                resume();
+            }
+            break;
+        case Menu::Pause:
+            switch (choice) {
+                case 0:
+                    resume();
+                    break;
+                case 1:
+                    screen_.menu = Menu::None;
+                    restartLevel();
+                    break;
+                case 2:
+                    screen_.menuBehindSettings = Menu::Pause;
+                    openMenu(Menu::Settings);
+                    break;
+                default:
+                    quitRequested_ = true;
+                    break;
+            }
+            break;
+        case Menu::Settings:
+            if (choice == 3) {
+                openMenu(screen_.menuBehindSettings);
+                screen_.menuChoice = 2;
+            } else {
+                changeSetting(choice, 1, true);  // Enter steps a volume up and round, so a gamepad's A is enough
+            }
+            break;
+        case Menu::None:
+            break;
     }
 }
 
@@ -259,8 +413,10 @@ void Game::onKeyPress(int key) {
     if (key == GLFW_KEY_ESCAPE) {
         if (screen_.helpVisible) {
             screen_.helpVisible = false;
+        } else if (state_.phase == Phase::Playing) {
+            pause();
         } else {
-            openMenu(Menu::Quit);
+            openMenu(Menu::Pause);
         }
         playSound(Sound::UiClick);
         return;
@@ -388,7 +544,7 @@ void Game::onMainButton() {
 }
 
 void Game::onBackButton() {
-    if (screen_.helpVisible || screen_.menu == Menu::Quit) {
+    if (screen_.helpVisible || screen_.menu == Menu::Pause || screen_.menu == Menu::Settings) {
         onKeyPress(GLFW_KEY_ESCAPE);
     }
 }
@@ -397,7 +553,7 @@ void Game::onMouseMove(float x, float y) {
     if (screen_.menu == Menu::None) {
         return;
     }
-    const int choice = Hud::menuChoiceAt(x, y);
+    const int choice = Hud::menuChoiceAt(menuItemCount(), x, y);
     if (choice != -1 && choice != screen_.menuChoice) {
         screen_.menuChoice = choice;
         playSound(Sound::UiHover);
@@ -406,11 +562,20 @@ void Game::onMouseMove(float x, float y) {
 
 void Game::onClick(float x, float y) {
     if (screen_.menu != Menu::None) {
-        const int choice = Hud::menuChoiceAt(x, y);
+        const int count = menuItemCount();
+        const int choice = Hud::menuChoiceAt(count, x, y);
         if (choice == -1) {
             return;
         }
         screen_.menuChoice = choice;
+        if (screen_.menu == Menu::Settings && choice < 2) {
+            // On a volume bar: the level where it was clicked.
+            const gfx::Rect bar = Hud::menuSlider(count, choice);
+            const int level = static_cast<int>(std::lround((x - bar.x) / bar.w * Settings::kMaxVolume));
+            int& volume = choice == 0 ? settings_.musicVolume : settings_.soundVolume;
+            changeSetting(choice, std::clamp(level, 0, Settings::kMaxVolume) - volume, false);
+            return;
+        }
     }
     onMainButton();
 }
@@ -477,6 +642,7 @@ void Game::step(const PaddleInput& input) {
             visuals_.updateTexts(seconds);
             if (levelCleared()) {
                 playSound(Sound::LevelComplete);
+                state_.levelStartScore = state_.score;  // a restart from the level-complete screen starts the next level
                 if (state_.levelIndex < static_cast<int>(levels_.size()) - 1) {
                     ++state_.levelIndex;
                     showMessage(Phase::LevelComplete, "Level " + std::to_string(state_.levelIndex + 1));
@@ -865,7 +1031,8 @@ bool Game::levelCleared() const {
 
 void Game::draw() const {
     view_.draw(state_, visuals_, static_cast<float>(pendingSeconds_ / kStepSeconds));
-    hud_.draw(state_, screen_, visuals_.bannerSeconds());
+    const MenuView menu = menuView();
+    hud_.draw(state_, screen_, visuals_.bannerSeconds(), screen_.menu != Menu::None ? &menu : nullptr);
 }
 
 }  // namespace btb

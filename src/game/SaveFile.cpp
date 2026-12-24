@@ -13,10 +13,11 @@ namespace {
 
 constexpr const char* kSaveHeader = "brake-the-bricks-save";
 constexpr const char* kBestScoreFile = "best.txt";
-constexpr int kSaveVersion = 4;
+constexpr int kSaveVersion = 5;
 constexpr int kEffectsInVersion1 = 3;  // before the sticky paddle
 constexpr int kBrickSpeedSince = 3;     // the moving bricks
 constexpr int kHealTimeSince = 4;       // the healing bricks
+constexpr int kLevelStartScoreSince = 5;
 
 }  // namespace
 
@@ -50,6 +51,7 @@ void SaveFile::save(const GameState& state) const {
         out << "level " << state.levelIndex << '\n';
         out << "lives " << state.lives << '\n';
         out << "score " << state.score << '\n';
+        out << "level_start_score " << state.levelStartScore << '\n';
         out << "paddle " << state.player.centerX() << ' ' << static_cast<int>(state.player.size()) << '\n';
         out << "effects";
         for (float seconds : state.effectSeconds) {
@@ -129,6 +131,10 @@ std::optional<GameState> SaveFile::load(int levelCount) const {
     expect("level") && in >> level;
     expect("lives") && in >> lives;
     expect("score") && in >> score;
+    int levelStartScore = score;
+    if (version >= kLevelStartScoreSince) {
+        expect("level_start_score") && in >> levelStartScore;
+    }
     expect("paddle") && in >> paddleX >> paddleSize;
     if (expect("effects")) {
         const int saved = version == 1 ? kEffectsInVersion1 : kEffectCount;
@@ -194,6 +200,7 @@ std::optional<GameState> SaveFile::load(int levelCount) const {
     loaded.levelIndex = level;
     loaded.lives = lives;
     loaded.score = score;
+    loaded.levelStartScore = levelStartScore;
     loaded.player.restore(paddleX, static_cast<PaddleSize>(paddleSize));
     loaded.effectSeconds = effects;
     loaded.laserCooldown = laserCooldown;

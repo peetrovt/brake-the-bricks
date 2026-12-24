@@ -130,7 +130,7 @@ void onKey(GLFWwindow* window, int key, int /*scancode*/, int action, int /*mods
         return;
     }
     if (key == GLFW_KEY_F11) {
-        toggleFullscreen(window);
+        inputOf(window).game.toggleFullscreen();  // the main loop makes the window follow
         return;
     }
     inputOf(window).game.onKeyPress(key);
@@ -193,6 +193,9 @@ int main() {
             const btb::PaddleInput paddle = controls.poll();
             if (game.quitRequested()) {
                 break;
+            }
+            if (game.fullscreen() != (glfwGetWindowMonitor(window) != nullptr)) {
+                toggleFullscreen(window);
             }
 
             double now = glfwGetTime();

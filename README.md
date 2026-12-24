@@ -44,18 +44,22 @@ The field is 1920x1080. The window opens at 80% of the screen and keeps the aspe
 | --- | --- | --- | --- |
 | Left / Right | Move | Left stick or D-pad | Move the paddle |
 | Space | Left click | A | Launch balls, fire lasers |
-| Enter | Left click, except to pause | Start | Start / pause / resume / next level |
+| Enter | Left click, except to pause | Start | Start / pause (opens the pause menu) / next level |
 | Arrows, then Enter | Point and click | Stick or D-pad, then A | Choose in a menu |
 | H or F1 | | Y | Help |
-| Esc | | Back | Quit menu (asks before quitting) |
-| M | | | Sound on / off |
+| Esc | | Back | Pause menu: resume, restart the level, settings, quit |
+| M | | | Mute / unmute everything |
 | F11 | | | Fullscreen |
 
 Use whichever you like at any time: the paddle follows the one used last. The further the stick is tilted, the faster the
 paddle goes. Any gamepad GLFW recognises works (button names are those of an Xbox controller); A also carries on from a
-pause or a finished level, and B closes the help and the quit menu.
+pause or a finished level, and B closes the help and goes back in the menus.
 
-The game also pauses when its window loses focus; press Enter, click or press A to resume.
+The game also pauses when its window loses focus.
+
+The pause menu has **Settings**: music and sound-effect volumes (0 to 10; Left / Right, a click on the bar, or
+Enter to step up) and fullscreen. They are kept in `settings.txt` next to the save file. **Restart level** starts the
+level again with the score you had when it began.
 
 The game is saved when you quit or pause. The next time it opens, choose **Continue** to pick it up where you left off or
 **New game** to start again from level 1. The best score is kept either way.

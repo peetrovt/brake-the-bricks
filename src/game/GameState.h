@@ -44,6 +44,7 @@ struct GameState {
     int levelIndex = 0;
     int lives = kPlayerDefaultLives;
     int score = 0;
+    int levelStartScore = 0;  // the score when the level began, which restarting it goes back to
     Player player;
     float previousPaddleX = 0.0f;  // before the last game step, like Ball::previousX; not saved
     std::vector<Ball> balls;
