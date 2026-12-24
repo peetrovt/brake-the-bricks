@@ -653,10 +653,30 @@ bool Game::hitBrick(size_t index, bool smash, float fromX, float fromY) {
     if (type == BrickType::Jade) {
         dropRandomPowerUp(x, y);
     }
+    if (type == BrickType::Key &&
+        std::none_of(state_.bricks.begin(), state_.bricks.end(), [](const Brick& b) { return b.type == BrickType::Key; })) {
+        unlockObsidian();
+    }
     if (type == BrickType::Explosive) {
         explode(blast);
     }
     return true;
+}
+
+void Game::unlockObsidian() {
+    bool any = false;
+    for (Brick& brick : state_.bricks) {
+        if (brick.type == BrickType::Obsidian) {
+            brick.type = BrickType::OpenObsidian;
+            brick.hitSeconds = -1.0f;
+            visuals_.spawn(*art_.impactSpark, brick.centerX(), brick.centerY(), 0.0f, gfx::Blend::Additive);
+            any = true;
+        }
+    }
+    if (any) {
+        visuals_.showPowerUpText("Obsidian unlocked", kFieldWidth * 0.5f);
+        playSound(Sound::UiStoneDoor);
+    }
 }
 
 void Game::explode(const Rect& area) {
@@ -666,15 +686,20 @@ void Game::explode(const Rect& area) {
     visuals_.spawn(*art_.impactDust, x, y + 20.0f);
     visuals_.shakeScreen(kShakeExplosion);
     playSound(Sound::GoldBrickHit, x);
-    // Each smashed brick is removed, so this ends; one that is explosive too sets off its own blast first.
-    for (;;) {
-        const auto inReach = std::find_if(state_.bricks.begin(), state_.bricks.end(), [&](const Brick& brick) {
-            return !brick.unbreakable() && brick.rect().intersects(area);
-        });
-        if (inReach == state_.bricks.end()) {
-            break;
+    // The bricks that can break when the blast goes off, by position: smashing one can remove others (an explosive
+    // brick sets off its own blast) or open obsidian, which this blast then leaves standing.
+    std::vector<std::pair<float, float>> targets;
+    for (const Brick& brick : state_.bricks) {
+        if (!brick.unbreakable() && brick.rect().intersects(area)) {
+            targets.emplace_back(brick.x, brick.y);
         }
-        hitBrick(static_cast<size_t>(inReach - state_.bricks.begin()), true, x, y);
+    }
+    for (const auto& [targetX, targetY] : targets) {
+        const auto target = std::find_if(state_.bricks.begin(), state_.bricks.end(),
+                                         [&](const Brick& brick) { return brick.x == targetX && brick.y == targetY; });
+        if (target != state_.bricks.end()) {
+            hitBrick(static_cast<size_t>(target - state_.bricks.begin()), true, x, y);
+        }
     }
 }
 
@@ -835,7 +860,7 @@ float Game::ballSpeed() const {
 }
 
 bool Game::levelCleared() const {
-    return std::all_of(state_.bricks.begin(), state_.bricks.end(), [](const Brick& b) { return b.unbreakable(); });
+    return std::none_of(state_.bricks.begin(), state_.bricks.end(), [](const Brick& b) { return b.needed(); });
 }
 
 void Game::draw() const {

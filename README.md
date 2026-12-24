@@ -72,6 +72,8 @@ in turn.
   power-up and gold is worth 50 extra points. Obsidian never breaks and is not needed to finish a level.
 - Explosive bricks (red-hot, in a bronze frame) break every brick around them, obsidian excepted, and set off any
   explosive brick in reach.
+- Key bricks (turquoise, with a keyhole): breaking the last one opens the level's obsidian, which then breaks in one hit
+  (it is still not needed to finish the level).
 - Healing bricks (rose) take three hits, but mend a crack every 3 seconds they are left alone.
 - Moving bricks (blue, with arrows) slide sideways and turn back at the walls and at other bricks. They take two hits.
 - 10 points per broken brick, 5 per crack, 10 per caught power-up.

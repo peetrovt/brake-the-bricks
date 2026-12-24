@@ -31,6 +31,7 @@ std::optional<BrickType> brickTypeOf(char cell) {
         case '<':
         case '>': return BrickType::Moving;
         case 'H': return BrickType::Healing;
+        case 'K': return BrickType::Key;
         default: return std::nullopt;
     }
 }
@@ -82,7 +83,7 @@ Level parseLevel(const std::string& text, const std::string& fileName) {
                 }
                 for (char cell : row) {
                     if (cell != kEmpty && !brickTypeOf(cell)) {
-                        throw fail(where + std::string(": unknown cell '") + cell + "', use S L G J $ # X < > H or .");
+                        throw fail(where + std::string(": unknown cell '") + cell + "', use S L G J $ # X < > H K or .");
                     }
                 }
                 level.rows.push_back(row);

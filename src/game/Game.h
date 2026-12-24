@@ -93,6 +93,8 @@ private:
     bool hitBrick(size_t index, bool smash, float fromX, float fromY);
     // Smashes every breakable brick touching `area`, the reach of an explosive brick that broke there.
     void explode(const Rect& area);
+    // Turns the level's obsidian into open obsidian, once its last key brick is broken.
+    void unlockObsidian();
     // Space during play: launches the balls a sticky paddle holds, if any, and otherwise shoots the laser.
     void fire();
     // Returns true if any ball was stuck to the paddle.

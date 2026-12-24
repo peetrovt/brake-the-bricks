@@ -45,6 +45,9 @@ void View::drawBrick(const Brick& brick) const {
         gfx::drawImage(*images[0], rect);
         gfx::drawImage(*art_.crackOverlays[cracks - 1], rect);
     }
+    if (brick.type == BrickType::OpenObsidian) {
+        gfx::drawImage(*art_.crackOverlays.back(), rect);
+    }
     if (animating) {
         art_.hitFlash->draw(brick.hitSeconds, brick.centerX() + dx, brick.centerY() + dy, 0.0f, gfx::Blend::Additive);
     }
