@@ -105,7 +105,7 @@ in turn.
 | Multiball | Every ball splits into 3. Another one can't drop while several balls are in play or a Multiball is already falling |
 | Expand / Shrink | Paddle one size wider / narrower (176, 256, 352 px) until a life is lost |
 | Laser | 12 s: Space shoots a laser from the middle of the paddle |
-| Fireball | 8 s: balls smash through breakable bricks without bouncing |
+| Fireball | 12 s: balls smash through breakable bricks without bouncing |
 | Slow | 10 s: balls at 65% speed |
 | Sticky | 15 s: the paddle catches balls. Move to line up the shot and press Space. Where the ball landed on the paddle sets its angle, and launching while moving tilts it. A held ball stays until launched |
 | Bonus | +500 points |
@@ -116,12 +116,16 @@ Running effects are shown top right with a bar for the time left.
 
 - `src/main.cpp`: opens the window and runs the main loop
 - `src/game/`: the rules and the data they work on, plus what is kept between runs
-  - `Replay.*`: recorded games, for Watch last game and the demo
-  - `HighScores.*`, `Settings.*`: `scores.txt` and `settings.txt`
-  - `Game.*`: game states, collisions, power-ups, scoring, plus key presses and choosing the sounds
+  - `Game.*`: what keys, clicks and buttons do, the screens around the play, saving, replays and the sounds
+  - `GameRules.cpp`: the rules of play (part of `Game`): each step, collisions, bricks, power-ups, scoring, lives
   - `GameState.h`: the data the rules work on, which is what gets saved
+  - `PaddleInput.h`: how the player moves the paddle, shared by the game and its replays
+  - `Menus.*`: the start, pause and settings menus
+  - `ScoreBoard.*`: entering initials and showing the high score table
   - `Level.*`: reads the levels from `assets/levels/*.json` and lays out their bricks
-  - `SaveFile.*`: reads and writes the saved game and the best score
+  - `SaveFile.*`: reads and writes the saved game
+  - `Replay.*`: recorded games, their recorder and player, for Watch last game and the demo
+  - `HighScores.*`, `Settings.*`: `scores.txt` and `settings.txt`
 - `src/objects/`: the game objects: `Ball`, `Brick`, `Player` (the paddle) and `PowerUp`
 - `src/input/Controls.*`: reads the arrow keys, mouse and gamepads
 - `src/view/`: draws the game

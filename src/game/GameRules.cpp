@@ -1,0 +1,555 @@
+#include "game/Game.h"
+
+#include "core/GameConstants.h"
+#include "core/Random.h"
+
+#include <GLFW/glfw3.h>
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+// The rules: what happens in each game step, and the levels, balls, bricks and power-ups they work on.
+namespace btb {
+namespace {
+
+// A combo: bricks broken, each within kComboSeconds of the last one. Every kComboBricks of them raise the points
+// multiplier by one.
+constexpr int kComboBricks = 4;
+constexpr float kComboSeconds = 0.6f;
+
+// How far a paddle moving at full speed tilts the bounce in its direction, in radians.
+constexpr float kPaddleSpinAngle = 0.3f;
+
+// Hitting the ball with the very end of the paddle sends it off at this angle from vertical.
+constexpr float kMaxBounceAngle = kPi / 3.0f;
+constexpr float kMultiballSpread = 0.4f;  // radians between the split balls
+constexpr size_t kMaxBalls = 24;
+constexpr float kSlowFactor = 0.65f;
+
+constexpr float kLaserCooldown = 0.2f;
+
+// Extra points for a gold brick, on top of the usual 10.
+constexpr int kGoldBonus = 50;
+
+constexpr float kBallLostY = 1040.0f;
+
+constexpr float kShakeBrick = 4.0f;
+constexpr float kShakeGold = 8.0f;
+constexpr float kShakeExplosion = 14.0f;
+// How far past its edges an explosive brick reaches: into the bricks beside, above, below and diagonally next to it,
+// rows offset by half a brick included, but not the ones beyond.
+constexpr float kBlastReachX = 40.0f;
+constexpr float kBlastReachY = 30.0f;
+constexpr int kStepsPerTrailParticle = 2;
+
+// Points the ball up, steeper the closer to the paddle centre it was hit,
+// and pushed the way the paddle is moving.
+void aimFromPaddle(Ball& ball, float offset, const Player& player) {
+    const float t = std::clamp(offset / (player.width() * 0.5f), -1.0f, 1.0f);
+    const float spin = std::clamp(player.velocity() / Player::kSpeed, -1.0f, 1.0f) * kPaddleSpinAngle;
+    ball.setAngle(std::clamp(t * kMaxBounceAngle + spin, -kMaxBounceAngle, kMaxBounceAngle));
+}
+
+void followPaddle(Ball& ball, const Player& player) {
+    const float half = player.width() * 0.5f;
+    ball.stuckOffset = std::clamp(ball.stuckOffset, -half, half);
+    ball.x = std::clamp(player.centerX() + ball.stuckOffset, kWallLeft + Ball::kRadius, kWallRight - Ball::kRadius);
+    ball.y = Player::kTop - Ball::kRadius;
+}
+
+}  // namespace
+
+void Game::startLevel() {
+    state_.levelStartScore = state_.score;
+    state_.bricks = buildLevel(currentLevel());
+    visuals_.clearLevel();
+    resetPaddleAndBall();
+    pendingSeconds_ = 0.0;
+}
+
+void Game::resetPaddleAndBall() {
+    state_.powerUps.clear();
+    state_.lasers.clear();
+    visuals_.clearTexts();
+    state_.effectSeconds.fill(0.0f);
+    state_.comboCount = 0;
+    state_.comboSeconds = 0.0f;
+    state_.player.reset();
+    state_.balls.assign(1, Ball{});
+    followPaddle(state_.balls.front(), state_.player);
+    rememberPositions();
+}
+
+void Game::launch() {
+    state_.phase = Phase::Playing;
+    if (releaseStuckBalls()) {
+        playSound(Sound::BallLaunch, state_.player.centerX());
+    }
+}
+
+void Game::movePaddle(const PaddleInput& input, float seconds) {
+    if (input.direction == 0.0f && input.targetX) {
+        state_.player.moveTowards(*input.targetX, seconds);
+    } else {
+        state_.player.move(input.direction, seconds);
+    }
+}
+
+void Game::step(const PaddleInput& input) {
+    const float seconds = static_cast<float>(kStepSeconds);
+    rememberPositions();
+    switch (state_.phase) {
+        case Phase::Ready:
+        case Phase::LifeLost:
+            movePaddle(input, seconds);
+            for (Ball& ball : state_.balls) {
+                followPaddle(ball, state_.player);
+            }
+            break;
+        case Phase::Playing:
+            movePaddle(input, seconds);
+            moveBricks(seconds);
+            healBricks(seconds);
+            moveBalls(seconds);
+            if (state_.balls.empty()) {
+                loseLife();
+                return;
+            }
+            moveLasers(seconds);
+            movePowerUps(seconds);
+            updateEffects(seconds);
+            visuals_.updateTexts(seconds);
+            if (levelCleared()) {
+                playSound(Sound::LevelComplete);
+                state_.levelStartScore = state_.score;  // a restart from the level-complete screen starts the next level
+                const bool lastLevel = state_.levelIndex == static_cast<int>(levels_.size()) - 1;
+                ++state_.levelIndex;
+                if (endless()) {
+                    state_.endlessSeed = static_cast<unsigned>(randomInt(1 << 30));
+                }
+                if (lastLevel) {
+                    showMessage(Phase::Won, "WIN!");
+                } else {
+                    showMessage(Phase::LevelComplete, levelName());
+                }
+            }
+            break;
+        default:
+            break;
+    }
+}
+
+void Game::moveBricks(float seconds) {
+    for (Brick& brick : state_.bricks) {
+        if (brick.vx == 0.0f) {
+            continue;
+        }
+        const float from = brick.x;
+        brick.x += brick.vx * seconds;
+        const Rect rect = brick.rect();
+        const bool blocked = rect.x < kWallLeft || rect.x + rect.w > kWallRight ||
+                             std::any_of(state_.bricks.begin(), state_.bricks.end(), [&](const Brick& other) {
+                                 return &other != &brick && other.rect().intersects(rect);
+                             });
+        if (blocked) {
+            brick.x = from;
+            brick.vx = -brick.vx;
+        }
+    }
+}
+
+void Game::healBricks(float seconds) {
+    for (Brick& brick : state_.bricks) {
+        if (brick.type != BrickType::Healing || brick.cracks() == 0) {
+            continue;
+        }
+        brick.healSeconds += seconds;
+        if (brick.healSeconds >= Brick::kHealSeconds) {
+            brick.healSeconds = 0.0f;
+            ++brick.hitsLeft;
+            visuals_.spawn(*art_.hitFlash, brick.centerX(), brick.centerY(), 0.0f, gfx::Blend::Additive);
+            playSound(Sound::UiHover, brick.centerX(), 0.5f);
+        }
+    }
+}
+
+void Game::moveBalls(float seconds) {
+    const float distance = ballSpeed() * seconds;
+    const Rect paddle = state_.player.rect();
+    const float r = Ball::kRadius;
+    const bool leaveTrail = ++trailSteps_ % kStepsPerTrailParticle == 0;
+
+    for (auto it = state_.balls.begin(); it != state_.balls.end();) {
+        Ball& ball = *it;
+        if (ball.stuck) {
+            followPaddle(ball, state_.player);
+            ++it;
+            continue;
+        }
+
+        ball.x += ball.dx * distance;
+        ball.y += ball.dy * distance;
+
+        if (leaveTrail) {
+            visuals_.addTrail(ball.x, ball.y);
+        }
+
+        if (ball.x < kWallLeft + r) {
+            ball.x = kWallLeft + r;
+            ball.dx = std::abs(ball.dx);
+            visuals_.spawn(*art_.impactSpark, kWallLeft, ball.y);
+            playSound(Sound::WallBounce, kWallLeft);
+        } else if (ball.x > kWallRight - r) {
+            ball.x = kWallRight - r;
+            ball.dx = -std::abs(ball.dx);
+            visuals_.spawn(*art_.impactSpark, kWallRight, ball.y);
+            playSound(Sound::WallBounce, kWallRight);
+        }
+        if (ball.y < kCeiling + r) {
+            ball.y = kCeiling + r;
+            ball.dy = std::abs(ball.dy);
+            visuals_.spawn(*art_.impactSpark, ball.x, kCeiling);
+            playSound(Sound::WallBounce, ball.x);
+        }
+
+        if (ball.dy > 0.0f && paddle.intersectsCircle(ball.x, ball.y, r)) {
+            const float offset = ball.x - state_.player.centerX();
+            if (ball.y < paddle.y + paddle.h * 0.5f) {
+                ball.y = paddle.y - r;
+                visuals_.glowPaddle();
+                visuals_.spawn(*art_.impactSpark, ball.x, paddle.y);
+                playSound(Sound::PaddleHit, ball.x);
+                aimFromPaddle(ball, offset, state_.player);
+                if (state_.active(Effect::Sticky)) {
+                    ball.stuck = true;  // until Space, even if the effect runs out first
+                    ball.stuckOffset = offset;
+                }
+            } else {
+                // Caught by the end of the paddle, too low to bounce up: knock it sideways.
+                ball.dx = std::copysign(std::abs(ball.dx), offset);
+            }
+        }
+
+        // A fireball smashes every breakable brick it touches; otherwise the ball bounces off one brick per step.
+        for (size_t i = 0; i < state_.bricks.size();) {
+            if (!state_.bricks[i].rect().intersectsCircle(ball.x, ball.y, r)) {
+                ++i;
+                continue;
+            }
+            if (state_.active(Effect::Fireball) && !state_.bricks[i].unbreakable()) {
+                hitBrick(i, true, ball.x, ball.y);
+                continue;
+            }
+            ball.bounceOff(state_.bricks[i].rect());
+            hitBrick(i, false, ball.x, ball.y);
+            break;
+        }
+
+        if (ball.y - r > kFieldHeight) {
+            visuals_.spawn(*art_.ballLost, ball.x, kBallLostY);
+            it = state_.balls.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+bool Game::hitBrick(size_t index, bool smash, float fromX, float fromY) {
+    Brick& brick = state_.bricks[index];
+    const Rect rect = brick.rect();
+    const float hitX = std::clamp(fromX, rect.x, rect.x + rect.w);
+    const float hitY = std::clamp(fromY, rect.y, rect.y + rect.h);
+
+    if (brick.unbreakable()) {
+        brick.hitSeconds = 0.0f;
+        visuals_.spawn(*art_.impactSpark, hitX, hitY);
+        playSound(Sound::GoldBrickHit, hitX, 0.7f);  // the metal clang
+        return false;
+    }
+    if (!brick.hit(smash)) {
+        state_.score += 5;
+        brick.hitSeconds = 0.0f;
+        // The dust sprite billows upwards: turn that side away from the brick.
+        visuals_.spawn(*art_.impactDust, hitX, hitY, std::atan2(fromY - hitY, fromX - hitX) + kPi * 0.5f);
+        playVariant(Sound::BrickHit1, hitX);
+        return false;
+    }
+
+    const BrickType type = brick.type;
+    const float x = brick.centerX();
+    const float y = brick.centerY();
+    const Rect blast{rect.x - kBlastReachX, rect.y - kBlastReachY, rect.w + 2.0f * kBlastReachX, rect.h + 2.0f * kBlastReachY};
+    state_.bricks.erase(state_.bricks.begin() + static_cast<std::ptrdiff_t>(index));
+
+    state_.comboCount = state_.comboSeconds > 0.0f ? state_.comboCount + 1 : 1;
+    state_.comboSeconds = kComboSeconds;
+    const int multiplier = 1 + state_.comboCount / kComboBricks;
+    if (state_.comboCount % kComboBricks == 0) {
+        playSound(Sound::Combo, x);
+        visuals_.showComboText(multiplier, x, y);
+    }
+
+    state_.score += (type == BrickType::Gold ? 10 + kGoldBonus : 10) * multiplier;
+    visuals_.spawn(art_.shatter(type), x, y);
+    playVariant(Sound::BrickBreak1, x);
+    if (type == BrickType::Gold) {
+        visuals_.spawn(*art_.sparkleBurst, x, y, 0.0f, gfx::Blend::Additive);
+        playSound(Sound::GoldBrickHit, x);
+    }
+    visuals_.shakeScreen(type == BrickType::Gold ? kShakeGold : kShakeBrick);
+    if (type == BrickType::Jade) {
+        dropRandomPowerUp(x, y);
+    }
+    if (type == BrickType::Key &&
+        std::none_of(state_.bricks.begin(), state_.bricks.end(), [](const Brick& b) { return b.type == BrickType::Key; })) {
+        unlockObsidian();
+    }
+    if (type == BrickType::Explosive) {
+        explode(blast);
+    }
+    return true;
+}
+
+void Game::unlockObsidian() {
+    bool any = false;
+    for (Brick& brick : state_.bricks) {
+        if (brick.type == BrickType::Obsidian) {
+            brick.type = BrickType::OpenObsidian;
+            brick.hitSeconds = -1.0f;
+            visuals_.spawn(*art_.impactSpark, brick.centerX(), brick.centerY(), 0.0f, gfx::Blend::Additive);
+            any = true;
+        }
+    }
+    if (any) {
+        visuals_.showPowerUpText("Obsidian unlocked", kFieldWidth * 0.5f);
+        playSound(Sound::UiStoneDoor);
+    }
+}
+
+void Game::explode(const Rect& area) {
+    const float x = area.x + area.w * 0.5f;
+    const float y = area.y + area.h * 0.5f;
+    visuals_.spawn(*art_.sparkleBurst, x, y, 0.0f, gfx::Blend::Additive);
+    visuals_.spawn(*art_.impactDust, x, y + 20.0f);
+    visuals_.shakeScreen(kShakeExplosion);
+    playSound(Sound::GoldBrickHit, x);
+    // The bricks that can break when the blast goes off, by position: smashing one can remove others (an explosive
+    // brick sets off its own blast) or open obsidian, which this blast then leaves standing.
+    std::vector<std::pair<float, float>> targets;
+    for (const Brick& brick : state_.bricks) {
+        if (!brick.unbreakable() && brick.rect().intersects(area)) {
+            targets.emplace_back(brick.x, brick.y);
+        }
+    }
+    for (const auto& [targetX, targetY] : targets) {
+        const auto target = std::find_if(state_.bricks.begin(), state_.bricks.end(),
+                                         [&](const Brick& brick) { return brick.x == targetX && brick.y == targetY; });
+        if (target != state_.bricks.end()) {
+            hitBrick(static_cast<size_t>(target - state_.bricks.begin()), true, x, y);
+        }
+    }
+}
+
+void Game::moveLasers(float seconds) {
+    for (auto it = state_.lasers.begin(); it != state_.lasers.end();) {
+        it->y -= Laser::kSpeed * seconds;
+        const Rect bolt{it->x - Laser::kWidth * 0.5f, it->y, Laser::kWidth, Laser::kHeight};
+        bool gone = bolt.y + bolt.h < kCeiling;
+        for (size_t i = 0; i < state_.bricks.size() && !gone; ++i) {
+            if (bolt.intersects(state_.bricks[i].rect())) {
+                const Rect rect = state_.bricks[i].rect();
+                hitBrick(i, false, it->x, rect.y + rect.h + 1.0f);  // obsidian bricks just absorb the bolt
+                gone = true;
+            }
+        }
+        it = gone ? state_.lasers.erase(it) : it + 1;
+    }
+}
+
+void Game::dropRandomPowerUp(float x, float y) {
+    const bool multiballFalling =
+        std::any_of(state_.powerUps.begin(), state_.powerUps.end(),
+                    [](const PowerUp& powerUp) { return powerUp.kind == PowerUpKind::Multiball; });
+    state_.powerUps.push_back(PowerUp::makeRandom(x, y, state_.balls.size() <= 1 && !multiballFalling));
+    playSound(Sound::PowerUpSpawn, x);
+}
+
+void Game::movePowerUps(float seconds) {
+    const Rect paddle = state_.player.rect();
+    for (size_t i = 0; i < state_.powerUps.size();) {
+        PowerUp& powerUp = state_.powerUps[i];
+        powerUp.y += powerUp.speed * seconds;
+        if (paddle.intersectsCircle(powerUp.x, powerUp.y, PowerUp::kRadius)) {
+            const PowerUp caught = powerUp;
+            state_.powerUps.erase(state_.powerUps.begin() + static_cast<std::ptrdiff_t>(i));
+            applyPowerUp(caught);
+        } else if (powerUp.y - PowerUp::kRadius > kFieldHeight) {
+            state_.powerUps.erase(state_.powerUps.begin() + static_cast<std::ptrdiff_t>(i));
+        } else {
+            ++i;
+        }
+    }
+}
+
+void Game::updateEffects(float seconds) {
+    for (int effect = 0; effect < kEffectCount; ++effect) {
+        state_.effectSeconds[effect] = std::max(0.0f, state_.effectSeconds[effect] - seconds);
+    }
+    state_.laserCooldown = std::max(0.0f, state_.laserCooldown - seconds);
+    state_.comboSeconds = std::max(0.0f, state_.comboSeconds - seconds);
+}
+
+void Game::applyPowerUp(const PowerUp& powerUp) {
+    state_.score += 10;
+    visuals_.showPowerUpText(powerUpName(powerUp.kind), powerUp.x);
+    switch (powerUp.kind) {
+        case PowerUpKind::ExtraLife:
+            playSound(Sound::ExtraLife, powerUp.x);
+            break;
+        case PowerUpKind::Shrink:
+            playSound(Sound::PowerDownCurse, powerUp.x);
+            break;
+        default:
+            playSound(Sound::PowerUpCollect, powerUp.x);
+            break;
+    }
+
+    switch (powerUp.kind) {
+        case PowerUpKind::ExtraLife:
+            ++state_.lives;
+            break;
+        case PowerUpKind::Multiball: {
+            std::vector<Ball> added;
+            for (const Ball& ball : state_.balls) {
+                for (float angle : {-kMultiballSpread, kMultiballSpread}) {
+                    if (state_.balls.size() + added.size() >= kMaxBalls) {
+                        break;
+                    }
+                    Ball copy = ball;
+                    copy.stuck = false;  // a held ball stays, and its copies fly off
+                    copy.rotate(angle);
+                    added.push_back(copy);
+                }
+            }
+            state_.balls.insert(state_.balls.end(), added.begin(), added.end());
+            break;
+        }
+        case PowerUpKind::Expand:
+            state_.player.grow();
+            break;
+        case PowerUpKind::Shrink:
+            state_.player.shrink();
+            break;
+        case PowerUpKind::Laser:
+            state_.effectSeconds[static_cast<int>(Effect::Laser)] = kEffectSeconds[static_cast<int>(Effect::Laser)];
+            break;
+        case PowerUpKind::Fireball:
+            state_.effectSeconds[static_cast<int>(Effect::Fireball)] = kEffectSeconds[static_cast<int>(Effect::Fireball)];
+            break;
+        case PowerUpKind::Slow:
+            state_.effectSeconds[static_cast<int>(Effect::Slow)] = kEffectSeconds[static_cast<int>(Effect::Slow)];
+            break;
+        case PowerUpKind::Sticky:
+            state_.effectSeconds[static_cast<int>(Effect::Sticky)] = kEffectSeconds[static_cast<int>(Effect::Sticky)];
+            break;
+        case PowerUpKind::Bonus:
+            state_.score += 500;
+            break;
+    }
+}
+
+void Game::fire() {
+    if (releaseStuckBalls()) {
+        playSound(Sound::BallLaunch, state_.player.centerX());
+        return;
+    }
+    if (state_.active(Effect::Laser) && state_.laserCooldown <= 0.0f) {
+        state_.lasers.push_back({state_.player.centerX(), Player::kTop - Laser::kHeight});
+        state_.laserCooldown = kLaserCooldown;
+        playSound(Sound::LaserShot, state_.player.centerX());
+    }
+}
+
+bool Game::releaseStuckBalls() {
+    bool released = false;
+    for (Ball& ball : state_.balls) {
+        if (!ball.stuck) {
+            continue;
+        }
+        ball.stuck = false;
+        released = true;
+        aimFromPaddle(ball, ball.stuckOffset, state_.player);
+        // Straight up would just bounce between the paddle and the ceiling. Only for a new ball, which sits in the
+        // middle: one caught by a sticky paddle goes where the player aims it.
+        if (ball.stuckOffset == 0.0f && std::abs(ball.dx) < 0.17f) {
+            ball.setAngle((randomInt(2) == 0 ? -1.0f : 1.0f) * randomFloat(0.26f, 0.52f));
+        }
+    }
+    return released;
+}
+
+void Game::loseLife() {
+    if (--state_.lives > 0) {
+        resetPaddleAndBall();
+        showMessage(Phase::LifeLost, "");
+        playSound(Sound::LifeLost);
+    } else {
+        showMessage(Phase::GameOver, "GAME OVER");
+        playSound(Sound::GameOver);
+        endGame();
+    }
+}
+
+void Game::onDebugKey(int key) {
+    switch (key) {
+        case GLFW_KEY_Q:
+            state_.bricks.erase(std::remove_if(state_.bricks.begin(), state_.bricks.end(), [](const Brick& b) { return !b.unbreakable(); }),
+                          state_.bricks.end());
+            break;
+        case GLFW_KEY_W:
+            state_.player.shrink();
+            break;
+        case GLFW_KEY_E:
+            state_.player.grow();
+            break;
+        case GLFW_KEY_R:
+            dropRandomPowerUp(state_.player.centerX(), Player::kTop - 400.0f);
+            break;
+        default:
+            // 1, 2, 3... drop each power-up kind in turn.
+            if (key >= GLFW_KEY_1 && key < GLFW_KEY_1 + kPowerUpKindCount) {
+                const int kind = key - GLFW_KEY_1;
+                state_.powerUps.push_back(
+                    PowerUp::make(state_.player.centerX(), Player::kTop - 400.0f, static_cast<PowerUpKind>(kind)));
+                playSound(Sound::PowerUpSpawn, state_.player.centerX());
+            }
+            break;
+    }
+}
+
+float Game::ballSpeed() const {
+    const float speed = currentLevel().ballSpeed;
+    return state_.active(Effect::Slow) ? speed * kSlowFactor : speed;
+}
+
+bool Game::endless() const {
+    return state_.levelIndex >= static_cast<int>(levels_.size());
+}
+
+Level Game::currentLevel() const {
+    if (!endless()) {
+        return levels_[state_.levelIndex];
+    }
+    const int round = state_.levelIndex - static_cast<int>(levels_.size()) + 1;
+    return endlessLevel(state_.endlessSeed, round, levels_.back().ballSpeed);
+}
+
+std::string Game::levelName() const {
+    return levelLabel(state_.levelIndex + 1, static_cast<int>(levels_.size()));
+}
+
+bool Game::levelCleared() const {
+    return std::none_of(state_.bricks.begin(), state_.bricks.end(), [](const Brick& b) { return b.needed(); });
+}
+
+}  // namespace btb

@@ -4,10 +4,12 @@
 #include "core/GameConstants.h"
 #include "core/Random.h"
 #include "game/GameState.h"
-#include "game/HighScores.h"
 #include "game/Level.h"
+#include "game/Menus.h"
+#include "game/PaddleInput.h"
 #include "game/Replay.h"
 #include "game/SaveFile.h"
+#include "game/ScoreBoard.h"
 #include "game/Settings.h"
 #include "graphics/Art.h"
 #include "view/Hud.h"
@@ -21,12 +23,8 @@
 
 namespace btb {
 
-// How the player is moving the paddle.
-struct PaddleInput {
-    float direction = 0.0f;        // -1 (left) to 1 (right), from the arrow keys or a gamepad
-    std::optional<float> targetX;  // where the mouse wants the paddle's centre; used while direction is 0
-};
-
+// The game: what the player's keys, clicks and buttons do, the menus and screens around the play, saving, replays and
+// drawing. The rules of play themselves (the steps, balls, bricks and power-ups) are in GameRules.cpp.
 class Game {
 public:
     // Loads the art from `dataDir` (the folder holding assets ); the OpenGL context must be current.
@@ -62,7 +60,7 @@ public:
     bool fullscreen() const { return settings_.fullscreen; }
     void toggleFullscreen();
     // A menu, the initials of a high score or the high score table is up: directions choose rather than move.
-    bool menuOpen() const { return screen_.menu != Menu::None || screen_.enteringInitials || screen_.showingScores; }
+    bool menuOpen() const { return menus_.isOpen() || scores_.entering() || scores_.showing(); }
     // Whether the player can move the paddle now.
     bool paddleMoves() const;
 
@@ -80,6 +78,8 @@ private:
 
     // Back to the first level with no score, waiting for Enter.
     void newGame();
+
+    // The rules, in GameRules.cpp.
     void startLevel();
     // Clears power-ups and puts a single ball on a normal-sized paddle.
     void resetPaddleAndBall();
@@ -108,11 +108,6 @@ private:
     // Returns true if any ball was stuck to the paddle.
     bool releaseStuckBalls();
     void loseLife();
-    // After a game over or the last level: asks for initials if the score makes the table.
-    void endGame();
-    void confirmInitials();
-    void onInitialsKey(int key);
-    void closeScores();
     void applyPowerUp(const PowerUp& powerUp);
     void showMessage(Phase phase, const std::string& message);
     // `x` is where on the field it happens, for the stereo position.
@@ -129,18 +124,23 @@ private:
     // "Level 3", or "Endless 2" in endless mode.
     std::string levelName() const;
 
+    // Shortcuts for testing, only in debug builds.
+    void onDebugKey(int key);
+
     // Remembers where the paddle and balls are, so draw() can place them between this and the next step.
     void rememberPositions();
-    // Shortcuts for testing, only in debug builds.
     static bool isDebugKey(int key);
-    void onDebugKey(int key);
     // Does what the player asked and records it in the replay.
     void command(Command what, int argument = 0);
     void perform(Command what, int argument);
     // A recording starts with the first command of a game, or its first step in play (a game resumed mid-play): its
     // state then and a fresh random seed.
     void beginRecording();
-    void recordInput(const PaddleInput& input);
+    // After a game over: the replay is finished, and initials are asked for if the score makes the table.
+    void endGame();
+    void confirmInitials();
+    void onInitialsKey(int key);
+    void closeScores();
     // The first level, waiting for the first launch of a new game, with nothing open: where the demo runs.
     bool onTitle() const;
     // Plays the last recorded game, or the bundled demo if there is none (or, for the demo, it is short), over the
@@ -150,11 +150,8 @@ private:
     void updatePlayback(double seconds);
     // The banner or message for the phase a loaded game or a replay starts in.
     void showPhaseMessage();
-    void openMenu(Menu menu);
-    int menuItemCount() const;
-    MenuView menuView() const;
-    void onMenuKey(int key);
-    void chooseFromMenu();
+    // Plays the menu's sounds and carries out what was chosen.
+    void onMenuResult(const MenuResult& result);
     // Closes the menu, carrying on with the game if it was paused.
     void resume();
     // Back to the start of the level, with the score it started with.
@@ -178,25 +175,16 @@ private:
     SaveFile saveFile_;
     SettingsFile settingsFile_;
     Settings settings_;
-    HighScoreFile highScoreFile_;
+    ScoreBoard scores_;
     Screen screen_;
+    Menus menus_;
     bool quitRequested_ = false;
 
     // The game being recorded, from its first step; written to replay.txt when it ends and whenever it is saved.
-    std::optional<Replay> recording_;
-    long recordedSteps_ = 0;
-    bool recordingEnds_ = false;  // the game ended during this step
+    ReplayRecorder recorder_;
     std::string replayPath_;  // empty when saving is off
     std::string demoPath_;    // the bundled demo
-
-    struct Playback {
-        Replay replay;
-        long step = 0;
-        size_t nextInput = 0;
-        size_t nextEvent = 0;
-        PaddleInput input;
-    };
-    std::optional<Playback> playback_;
+    std::optional<ReplayPlayer> player_;  // while a replay or the demo plays
     // The player's game, put aside while a replay plays.
     struct Stash {
         GameState state;

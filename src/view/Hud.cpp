@@ -41,7 +41,8 @@ const gfx::Color kWhite{1.0f, 1.0f, 1.0f, 1.0f};
 
 }  // namespace
 
-void Hud::draw(const GameState& state, const Screen& screen, float bannerSeconds, const MenuView* menu) const {
+void Hud::draw(const GameState& state, const Screen& screen, float bannerSeconds, const MenuView* menu,
+               const ScoreBoard& scores) const {
     if (state.phase == Phase::Ready || state.phase == Phase::LevelComplete || state.phase == Phase::GameOver ||
         state.phase == Phase::Won) {
         drawBanner(screen.message, bannerSeconds);
@@ -76,10 +77,10 @@ void Hud::draw(const GameState& state, const Screen& screen, float bannerSeconds
     if (menu) {
         drawMenu(*menu);
     }
-    if (screen.enteringInitials) {
-        drawInitials(state, screen);
-    } else if (screen.showingScores) {
-        drawHighScores(screen);
+    if (scores.entering()) {
+        drawInitials(state, scores);
+    } else if (scores.showing()) {
+        drawHighScores(screen, scores);
     }
 }
 
@@ -140,7 +141,7 @@ void Hud::drawMenu(const MenuView& menu) const {
     centred(menu.hint, panel.y + panel.h - 55.0f, 22.0f, {1.0f, 1.0f, 1.0f, 0.6f});
 }
 
-void Hud::drawInitials(const GameState& state, const Screen& screen) const {
+void Hud::drawInitials(const GameState& state, const ScoreBoard& scores) const {
     const gfx::Rect panel{560.0f, 280.0f, 800.0f, 500.0f};
     gfx::fillRect({0.0f, 0.0f, kFieldWidth, kFieldHeight}, {0.0f, 0.0f, 0.0f, 0.55f});
     gfx::fillRect(panel, {0.13f, 0.09f, 0.05f, 0.96f});
@@ -155,9 +156,9 @@ void Hud::drawInitials(const GameState& state, const Screen& screen) const {
     const float left = panel.x + (panel.w - (kInitialsLength * box + (kInitialsLength - 1) * gap)) * 0.5f;
     for (int i = 0; i < kInitialsLength; ++i) {
         const gfx::Rect cell{left + i * (box + gap), panel.y + 190.0f, box, box * 1.2f};
-        const bool selected = i == screen.initialsCursor;
+        const bool selected = i == scores.cursor();
         gfx::fillRect(cell, selected ? gfx::Color{0.45f, 0.32f, 0.15f, 1.0f} : gfx::Color{1.0f, 1.0f, 1.0f, 0.08f});
-        const std::string letter(1, screen.initials[i]);
+        const std::string letter(1, scores.initials()[i]);
         const float size = 100.0f;
         art_.font->draw(letter, cell.x + (cell.w - art_.font->width(letter, size)) * 0.5f,
                         cell.y + (cell.h - size * 1.15f) * 0.5f, size, selected ? kMessageColor : kWhite);
@@ -166,7 +167,7 @@ void Hud::drawInitials(const GameState& state, const Screen& screen) const {
             {1.0f, 1.0f, 1.0f, 0.6f});
 }
 
-void Hud::drawHighScores(const Screen& screen) const {
+void Hud::drawHighScores(const Screen& screen, const ScoreBoard& scores) const {
     const gfx::Rect panel{460.0f, 150.0f, 1000.0f, 780.0f};
     gfx::fillRect({0.0f, 0.0f, kFieldWidth, kFieldHeight}, {0.0f, 0.0f, 0.0f, 0.55f});
     gfx::fillRect(panel, {0.13f, 0.09f, 0.05f, 0.96f});
@@ -188,13 +189,13 @@ void Hud::drawHighScores(const Screen& screen) const {
     art_.font->draw("Score", scoreRight - art_.font->width("Score", 26.0f), top - 45.0f, 26.0f, dim);
     art_.font->draw("Level", levelX, top - 45.0f, 26.0f, dim);
     art_.font->draw("Date", dateX, top - 45.0f, 26.0f, dim);
-    if (screen.highScores.empty()) {
+    if (scores.table().empty()) {
         centred("No scores yet.", top + 200.0f, size, dim);
     }
-    for (size_t i = 0; i < screen.highScores.size(); ++i) {
-        const HighScore& entry = screen.highScores[i];
+    for (size_t i = 0; i < scores.table().size(); ++i) {
+        const HighScore& entry = scores.table()[i];
         const float y = top + i * rowHeight;
-        const bool highlight = static_cast<int>(i) == screen.highlightRank;
+        const bool highlight = static_cast<int>(i) == scores.highlight();
         if (highlight) {
             gfx::fillRect({panel.x + 40.0f, y - 6.0f, panel.w - 80.0f, rowHeight - 4.0f}, {0.45f, 0.32f, 0.15f, 1.0f});
         }

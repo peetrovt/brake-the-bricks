@@ -1,7 +1,7 @@
 #pragma once
 
 #include "game/GameState.h"
-#include "game/HighScores.h"
+#include "game/ScoreBoard.h"
 #include "game/Settings.h"
 #include "graphics/Art.h"
 
@@ -42,18 +42,6 @@ struct MenuView {
 struct Screen {
     std::string message;
     bool helpVisible = false;
-    Menu menu = Menu::None;  // freezes the game like the help does
-    int menuChoice = 0;      // 0 is the first one, which never loses anything
-    Menu menuBehindSettings = Menu::Pause;  // where Back in the settings goes
-
-    // After a game that made the high score table: the initials being entered, then the table.
-    bool enteringInitials = false;
-    std::string initials;
-    int initialsCursor = 0;
-    bool showingScores = false;
-    int highlightRank = -1;           // the entry just made, or -1
-    bool scoresFromMenu = false;      // the pause menu opened the table, and gets it back when it closes
-    std::vector<HighScore> highScores;
     std::string replayLabel;  // "DEMO" or "REPLAY" while one plays; empty otherwise
     int bestScore = 0;       // includes the game in progress
     bool newBest = false;    // the game in progress has beaten the best score from before it
@@ -72,7 +60,8 @@ public:
     static gfx::Rect menuSlider(int count, int item);
 
     // `bannerSeconds` is the time since the current message appeared. `menu` is the open menu, if any.
-    void draw(const GameState& state, const Screen& screen, float bannerSeconds, const MenuView* menu) const;
+    void draw(const GameState& state, const Screen& screen, float bannerSeconds, const MenuView* menu,
+              const ScoreBoard& scores) const;
 
 private:
     void drawMessage(const std::string& text) const;
@@ -80,8 +69,8 @@ private:
     void drawPanels(const GameState& state, const Screen& screen) const;
     void drawHelp() const;
     void drawMenu(const MenuView& menu) const;
-    void drawInitials(const GameState& state, const Screen& screen) const;
-    void drawHighScores(const Screen& screen) const;
+    void drawInitials(const GameState& state, const ScoreBoard& scores) const;
+    void drawHighScores(const Screen& screen, const ScoreBoard& scores) const;
 
     const Art& art_;
 };

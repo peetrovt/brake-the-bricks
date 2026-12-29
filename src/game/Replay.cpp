@@ -1,5 +1,7 @@
 #include "game/Replay.h"
 
+#include "core/Random.h"
+
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -88,6 +90,65 @@ std::optional<Replay> Replay::fromText(const std::string& text) {
         return std::nullopt;
     }
     return replay;
+}
+
+void ReplayRecorder::begin(const std::string& startState) {
+    if (replay_) {
+        return;
+    }
+    replay_.emplace();
+    replay_->seed = newRandomSeed();
+    seedRandom(replay_->seed);
+    replay_->startState = startState;
+    steps_ = 0;
+}
+
+void ReplayRecorder::command(Command what, int argument) {
+    replay_->events.push_back({steps_, what, argument});
+}
+
+void ReplayRecorder::input(const PaddleInput& input) {
+    const Replay::Input entry{steps_, input.direction, input.targetX.has_value(), input.targetX.value_or(0.0f)};
+    auto& inputs = replay_->inputs;
+    if (!inputs.empty()) {
+        const Replay::Input& last = inputs.back();
+        if (last.direction == entry.direction && last.hasTarget == entry.hasTarget &&
+            (!entry.hasTarget || last.targetX == entry.targetX)) {
+            return;
+        }
+    }
+    inputs.push_back(entry);
+}
+
+std::optional<Replay> ReplayRecorder::stepDone() {
+    ++steps_;
+    if (!ending_) {
+        return std::nullopt;
+    }
+    ending_ = false;
+    std::optional<Replay> finished = std::move(replay_);
+    replay_.reset();
+    finished->steps = steps_;
+    return finished;
+}
+
+Replay ReplayRecorder::soFar() const {
+    Replay replay = *replay_;
+    replay.steps = steps_;
+    return replay;
+}
+
+const PaddleInput& ReplayPlayer::next(const std::function<void(Command, int)>& perform) {
+    while (nextEvent_ < replay_.events.size() && replay_.events[nextEvent_].step == step_) {
+        const Replay::Event& event = replay_.events[nextEvent_++];
+        perform(event.command, event.argument);
+    }
+    while (nextInput_ < replay_.inputs.size() && replay_.inputs[nextInput_].step == step_) {
+        const Replay::Input& input = replay_.inputs[nextInput_++];
+        input_.direction = input.direction;
+        input_.targetX = input.hasTarget ? std::optional<float>(input.targetX) : std::nullopt;
+    }
+    return input_;
 }
 
 std::optional<Replay> loadReplay(const std::string& path) {
